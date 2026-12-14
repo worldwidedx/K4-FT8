@@ -13,7 +13,7 @@ This is a **public beta**. The plug-in runs inside the display program, so a fir
 - Switch between **FT8** and **FT4** and choose a band from the mode’s frequency list.
 - Follow stations on the waterfall. Green CQs are new to your log, light red CQs are from stations already logged, and yellow rows are addressed to you.
 - See incoming signals alongside the exchange. Choose odd or even CQ periods, use automatic sequencing or select the next message manually.
-- Practice exchanges, save a measured TX audio level per band, and export FT8 and FT4 contacts as ADIF.
+- Practice and Live exchanges, save a measured TX audio level per band, and export FT8 and FT4 contacts as ADIF.
 
 ## On the K4 screen
 
@@ -31,9 +31,9 @@ Tap a decoded station to follow it. The green RX marker shows its signal on the 
 
 ![FT8 reception at 14.074 MHz with a CQ selected at 1013 Hz, its location below the decode list and both markers on the waterfall](screenshots/ft8-receive.png)
 
-### FT8 transmit exchange in Practice
+### FT8 transmit exchange
 
-Watch incoming decodes on the left and the simulated exchange on the right. The orange row shows the message being sent in the simulation. **Hide** expands the receive list while the sequence continues. **TX Sequence** brings the panel back.
+Watch incoming decodes on the left and the TX exchange on the right. The orange row shows the message being sent. **Hide** expands the receive list while the sequence continues. **TX Sequence** brings the panel back.
 
 ![FT8 Practice on the K4 showing live reception beside the simulated TX and RX message history](screenshots/ft8-practice-tx.png)
 
