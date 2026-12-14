@@ -89,7 +89,13 @@ After an update you can skip the first two steps if your saved login and station
 1. In **Fn**, **press and hold FT8/FT4** to open Setup without retuning. Choose **Remote Password**, enter the existing K4 globe password and tap **Save Password**. This saves a separate app login on the radio. It leaves the globe password unchanged.
 2. Open **Station Setup**, enter your callsign and grid, and tap **Save**. Review **TX Sequencing**.
 3. Return to **Fn** and **tap FT8/FT4**. On a supported band the app selects **DATA A** and tunes the main receiver to a digital calling frequency. Check the selected mode and band. **Back** leaves the radio at the selected frequency and mode.
-4. Leave **TX Enable** off. Check for a moving waterfall, synchronized UTC and decoded signals on an active band. An optional prompt offers newer callsign data from WSJT-X when available.
+4. Leave **TX Enable** off. Check for a moving waterfall, synchronized UTC and decoded signals on an active band.
+
+### Callsign and location data
+
+When you open **Fn → FT8/FT4**, the app checks the [official WSJT-X repository](https://github.com/WSJTX/wsjtx/blob/master/ALLCALL7.TXT) in the background for a newer `ALLCALL7.TXT` callsign list. If an update is available, choose **Download** to use it immediately or **Later** to keep your current list. If the K4 is offline or the list is current, no prompt appears.
+
+The installer also includes two WSJT-X data files for the receive list. `cty.dat` maps callsign prefixes to countries and CQ zones. `grid.dat` maps grid squares to U.S. states. Both `.dat` files work offline and receive updates through the installer. Only `ALLCALL7.TXT` is checked online at startup.
 
 ## First exchange
 
