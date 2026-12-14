@@ -94,6 +94,15 @@ case "$name" in
                 chmod +x "$dest/usr/sbin/kui" "$dest/usr/sbin/ksrv"
                 echo K4-TEST > "$dest/etc/hostname"
                 echo "$FSTAB" > "$dest/etc/fstab"
+                app="$dest/opt/k4-ft8"
+                state=$FT8_STATE
+                if [[ $3 != -o && -n $FT8_AFTER_CONFIRM ]]; then state=$FT8_AFTER_CONFIRM; fi
+                case "$state" in
+                    installed) mkdir -p "$app"; echo fixture > "$app/managed.sha256";;
+                    unknown) mkdir -p "$app";;
+                    absent) if [[ -d $app ]]; then mv "$app" "$TMPDIR/previous-app"; fi;;
+                    *) exit 95;;
+                esac
             fi
         fi;;
     umount) if [[ -f $TMPDIR/mounted ]]; then mv "$TMPDIR/mounted" "$TMPDIR/detached"; fi;;
@@ -134,6 +143,7 @@ class RescueShell(unittest.TestCase):
             path.write_text(FAKE_COMMAND)
             path.chmod(0o700)
         self.env = dict(PATH=str(commands), TMPDIR=str(self.tmp), CHROOT_RC="0",
+                        FT8_STATE="absent", FT8_AFTER_CONFIRM="",
                         DEVICES=json.dumps({"blockdevices": [RADIO, RESCUE, USB]}),
                         FSTAB="tmpfs /var/volatile tmpfs defaults 0 0\n/dev/fake1 /boot vfat defaults 0 0")
 
@@ -154,10 +164,46 @@ class RescueShell(unittest.TestCase):
         self.assertIn("Likely K4 root: /dev/fake4", out)
         self.assertIn("Missing Elecraft K4 files", out)
         self.assertIn("K4-TEST", out)
+        self.assertIn("Type INSTALL /dev/fake4", out)
         self.assertIn("Staged and called offline.py install", out)
         self.assertIn("mount -t ext4 -o ro,noload", trace)
         self.assertEqual(trace.count("mount -t ext4 /dev/fake4 "), 1)
         self.assertNotIn("systemctl", trace)
+
+    def test_existing_install_updates_through_default_command(self):
+        self.env["FT8_STATE"] = "installed"
+        out, trace = self.run_fixture("/dev/fake4\nUPDATE /dev/fake4\n", "--no-reboot", success=True)
+        self.assertIn("Type UPDATE /dev/fake4", out)
+        self.assertIn("verify the installation if it is already current", out)
+        self.assertIn("logbook, saved app login, settings and per-band calibration", out)
+        self.assertIn("Staged and called offline.py install", out)
+        self.assertIn("FT8/FT4 update completed", out)
+        self.assertNotIn("uninstall", trace)
+        self.assertEqual(trace.count("mount -t ext4 /dev/fake4 "), 1)
+
+    def test_update_rejects_fresh_install_confirmation(self):
+        self.env["FT8_STATE"] = "installed"
+        out, trace = self.run_fixture("INSTALL /dev/fake4\n", "--target", "/dev/fake4")
+        self.assertIn("Type UPDATE /dev/fake4", out)
+        self.assertIn("Cancelled before writing", out)
+        self.assertNotIn("mount -t ext4 /dev/", trace)
+        self.assertNotIn("chroot", trace)
+
+    def test_unrecognized_directory_stops_read_only(self):
+        self.env["FT8_STATE"] = "unknown"
+        out, trace = self.run_fixture("UPDATE /dev/fake4\n", "--target", "/dev/fake4")
+        self.assertIn("invalid FT8/FT4 installation manifest", out)
+        self.assertNotIn("mount -t ext4 /dev/", trace)
+        self.assertNotIn("chroot", trace)
+
+    def test_remount_cannot_switch_install_and_update(self):
+        for before, after, word in (("installed", "absent", "UPDATE"), ("absent", "installed", "INSTALL")):
+            with self.subTest(before=before):
+                self.env.update(FT8_STATE=before, FT8_AFTER_CONFIRM=after)
+                out, trace = self.run_fixture(word+" /dev/fake4\n", "--target", "/dev/fake4")
+                self.assertIn("changed since confirmation", out)
+                self.assertNotIn("chroot", trace)
+                self.assertNotIn("systemctl", trace)
 
     def test_recovery(self):
         out, trace = self.run_fixture("UNINSTALL FT8/FT4 /dev/fake4\nstay\n",

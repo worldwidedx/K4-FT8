@@ -30,6 +30,7 @@ def content(path):
 
 def payload():
     out = io.BytesIO()
+    programs = {}
     with tarfile.open(fileobj=out, mode="w") as tar:
         for name in sorted(layout.FILES | {"libk4fnrow.so"}):
             if name.endswith(".so") or name == "trial.py":
@@ -39,10 +40,13 @@ def payload():
             else:
                 path = SRC / "receiver" / name
             data = content(path)
+            if name in layout.FILES:
+                programs[name] = data
             info = tarfile.TarInfo(name)
             info.mode = 0o755 if name.startswith("k4-ft8-") else 0o644
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
+    print("SHA-256 of managed.sha256:", layout.sha(layout.manifest(programs).encode("ascii")))
     return gzip.compress(out.getvalue(), mtime=0)
 
 

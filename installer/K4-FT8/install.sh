@@ -4,7 +4,8 @@ set -Eeuo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 usage() {
     echo "Usage: bash Install-K4-FT8 [--target /dev/sdXN] [--no-reboot] [--disable-ui|--enable-ui|--uninstall]"
-    echo "The default installs FT8/FT4 and the custom Fn button at startup."
+    echo "The default installs FT8/FT4 or updates an existing installation in place."
+    echo "Updates preserve the logbook, saved app login, settings and calibration."
     echo "Recovery --uninstall removes FT8/FT4, its private data and any unused custom Fn row."
     echo "Use --disable-ui to bypass all custom Fn buttons while retaining data."
     echo "Use --enable-ui to restore the shared Fn row after recovery."
@@ -57,6 +58,20 @@ compatible() {
     awk '$1 !~ /^#/ && ($2 ~ /^\/(opt|etc|usr|var\/local)(\/|$)/ || $2 == "/var") {bad=1}
          END {exit bad}' "$root/etc/fstab"
 }
+install_operation() {
+    # Only inspect the location here. The offline installer verifies the
+    # managed files, account and startup configuration before any update.
+    local app="$root/opt/k4-ft8"
+    if [[ -L $app || ( -e $app && ! -d $app ) ]]; then
+        die "Unexpected FT8/FT4 installation path. Check the selected disk."
+    elif [[ -d $app ]]; then
+        [[ ! -L $app/managed.sha256 && -f $app/managed.sha256 ]] ||
+            die "Missing or invalid FT8/FT4 installation manifest. Check the selected disk."
+        echo update
+    else
+        echo install
+    fi
+}
 lsblk -e 7 -o PATH,TYPE,SIZE,FSTYPE,MODEL,TRAN,RM,MOUNTPOINTS
 options=$(available)
 [[ -n $options ]] || die "No available internal ext4 partition. Check the disk list above."
@@ -96,6 +111,7 @@ done
 printf 'Selected %s, hostname ' "$dev"
 cat "$root/etc/hostname"
 echo
+operation=$action
 if [[ $action == uninstall ]]; then
     echo "WARNING: permanently remove FT8/FT4 from $dev."
     echo "The custom Fn row will be removed unless another registered app uses it."
@@ -114,10 +130,18 @@ elif [[ $action == disable-ui || $action == enable-ui ]]; then
         confirmation="ENABLE UI $dev"
     fi
 else
-    echo "Install FT8/FT4 for automatic startup on $dev using a limited k4user account."
+    operation=$(install_operation)
+    if [[ $operation == update ]]; then
+        echo "Existing FT8/FT4 installation found on $dev."
+        echo "Update in place, or verify the installation if it is already current."
+        echo "Your logbook, saved app login, settings and per-band calibration will be preserved."
+        confirmation="UPDATE $dev"
+    else
+        echo "Install FT8/FT4 for automatic startup on $dev using a limited k4user account."
+        confirmation="INSTALL $dev"
+    fi
     echo "All K4 firmware releases are eligible. Display and radio compatibility may vary."
     echo "If the displays fail, boot this USB again and run Install-K4-FT8 --disable-ui."
-    confirmation="INSTALL $dev"
 fi
 printf 'Type %s to continue: ' "$confirmation"
 IFS= read -r answer || die "Cancelled before writing."
@@ -126,6 +150,10 @@ umount "$root"
 available | cut -d ' ' -f 2 | grep -Fxq -- "$dev" || die "Target is no longer available."
 mount -t ext4 "$dev" "$root"
 compatible || die "Target failed the second K4 filesystem check."
+if [[ $action == install ]]; then
+    current=$(install_operation)
+    [[ $current == "$operation" ]] || die "FT8/FT4 installation changed since confirmation. Run the installer again."
+fi
 for dir in dev proc sys; do
     mount --rbind "/$dir" "$root/$dir"
     mount --make-rslave "$root/$dir"
@@ -141,7 +169,7 @@ chroot "$root" /usr/bin/python3 -B /run/k4-ft8-installer/offline.py "$action"
 sync -f "$root"
 cleanup
 trap - EXIT
-echo "FT8/FT4 $action completed. Unmounted $dev."
+echo "FT8/FT4 $operation completed. Unmounted $dev."
 if (( reboot_after )); then
     echo "Rebooting. Select the internal K4 disk at boot."
     systemctl reboot

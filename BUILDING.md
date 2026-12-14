@@ -46,6 +46,13 @@ and writes the USB ZIP and checksum under `dist/`. The ZIP includes
 license notices outside the radio payload. A change to the instructions
 or notices can change the ZIP checksum without changing the installed files.
 
+For a new app release with the same installation layout and compatible
+data formats, append the SHA-256 of its generated `managed.sha256` to
+`BUILDS` in `installer/K4-FT8/offline.py` and rebuild the ZIP. The entries
+are ordered by release. Installer-only changes reuse the current entry.
+The installer tests check the ZIP against the last entry. A change to the
+file inventory, services or data formats needs an explicit migration and tests.
+
 For a native Qt 5 development build of just the plug-ins, use
 `cmake -S . -B build` followed by `cmake --build build`. These outputs go
 to `build/plugins/generic/`. They are only suitable for a compatible host.
@@ -61,7 +68,7 @@ python3 -B receiver/verify_rx_pause.py
 python3 -B -m unittest discover -s installer/tests -p 'test_*.py'
 ```
 
-Ten rescue console tests need a simulated root identity. On Linux with
+The rescue console and upgrade tests need a simulated root identity. On Linux with
 unprivileged user namespaces, run the installer suite with
 `unshare -Ur python3 -B -m unittest discover -s installer/tests -p 'test_*.py'`.
 The tests substitute disk tools and reboot commands with fixtures. They

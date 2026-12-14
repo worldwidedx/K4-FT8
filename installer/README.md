@@ -12,6 +12,29 @@ The [operator instructions](K4-FT8/README.txt) are included in the [SystemRescue
 - Mounting and verifying an ADIF export uses a separate on-demand helper. The USB socket accepts the limited account and restricts requests to drive detection and validated ADIF. The root-only uninstall socket serves the KUI confirmation screens. The program checks that the controller is idle, verifies the current file inventory, and rechecks the requested display layout before deleting data. The keyboard mapper, shared account and exported contacts are retained.
 - On a radio with only a one-boot trial, powering down loses any settings or calibration stored only under `/run`. The on-disk trial log and saved app login are migrated without reading the credential. The permanent install keeps settings and calibration across subsequent boots.
 
+## Updating an installed radio
+
+Run the same launcher for a first install and an update. It checks for an
+installation on the read-only mount, asks for `INSTALL` or `UPDATE` plus the
+partition path, then checks again before continuing. An update requires
+the existing locked account, verified app inventory and hashes, compatible
+Fn host and registration, intact startup configuration and private directories.
+An already matching package only needs verification. A disabled row stays disabled.
+
+The update stages a new program directory beside `/opt/k4-ft8`, verifies
+its files, and swaps the directories in one Linux `RENAME_EXCHANGE` operation.
+It checks the installed files, boot links and private file metadata again
+before discarding the prior directory. If verification fails, the installer
+swaps the prior program back. If rollback cannot be confirmed, it retains
+both directories and reports their paths. A system without directory
+exchange support stops before replacing the app.
+
+The installer never copies, reads the contents of, or rewrites the private
+files during an update. The shared Fn host, other app registrations, system
+services and account also stay in place. This path supports forward updates
+with the same program layout and compatible data formats. Unknown builds,
+downgrades and modified installations stop for inspection.
+
 ## Building and tests
 
 Follow the [build instructions](../BUILDING.md) to rebuild and test the package.
@@ -21,4 +44,5 @@ SHA-256 file. The checksum detects corruption. The ZIP is unsigned.
 
 The [installer tests](tests/) use simulated disks, mock accounts and local
 sockets. The checks cover partition selection, confirmation, cancellation,
-display recovery, uninstall options, account creation and reuse, and USB export.
+display recovery, uninstall options, account creation and reuse, USB export,
+program replacement, data preservation and rollback.

@@ -1,4 +1,6 @@
 """Install only on the selected, inactive K4 root from SystemRescue."""
+import contextlib
+import ctypes
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +13,111 @@ import tempfile
 import account
 
 STAGE = Path("/run/k4-ft8-installer")
+
+# SHA-256 of each released app's managed.sha256, oldest first. Installer-only
+# releases reuse the same entry. These identify our programs, never K4 firmware.
+BUILDS = (
+    "79b725df7f70f9499cf653c9b61841da6e261c81e208adefc855008398f86492",  # 0.1.0
+    "7abf89045590580f7901e309b3ed62480fd7ac64e1c22a9113887d61fd06ad01",  # 0.1.1 / 0.1.2
+)
+
+
+def exchange(left, right):
+    """Atomically exchange two nonempty directories on the offline Linux disk."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, "renameat2", None)
+    if rename is None:
+        raise RuntimeError("This system cannot safely exchange program directories.")
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    at_fdcwd, rename_exchange = -100, 2
+    if rename(at_fdcwd, os.fsencode(left), at_fdcwd, os.fsencode(right), rename_exchange):
+        error = ctypes.get_errno()
+        raise OSError(error, "Cannot exchange program directories: " + os.strerror(error))
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def stage_program(model, stage, payload, manifest):
+    # Match the fresh install's permissions. mkdtemp alone excludes k4user.
+    stage.chmod(0o755)
+    with contextlib.ExitStack() as undo:
+        for folder in (stage / "plugins", stage / "plugins/generic"):
+            model.make_dir(folder, undo)
+        for name in sorted(model.FILES):
+            mode = 0o755 if name.startswith("k4-ft8-") else 0o644
+            model.put(stage / name, payload[name], undo, mode)
+        model.put(stage / model.MARK, manifest, undo)
+        model.checked_text(stage / model.MARK, manifest)
+        actual = model.manifest({k: (stage / k).read_bytes() for k in model.FILES})
+        model.require(actual == manifest, "Staged program verification failed.")
+        for directory in (stage / "plugins/generic", stage / "plugins", stage, stage.parent):
+            sync_dir(directory)
+        undo.pop_all()
+
+
+def update(model, payload, verify_boot):
+    model.require(set(payload) == model.FILES | {"libk4fnrow.so"}, "Invalid program inventory.")
+    identity = account.lookup_account()
+    model.require(identity is not None, "Missing restricted account. Update stopped.")
+    app = model.APP
+    model.require(not os.path.ismount(app), "Unexpected mount at the program directory.")
+
+    def verify():
+        model.check_install()
+        verify_boot()
+        model.require(model.exists(model.DATA) and model.exists(model.PANEL / "uninstall.pending"),
+                      "Incomplete FT8/FT4 data directories. Update stopped.")
+        return model.state(identity.pw_uid)  # Metadata only, including any SQLite sidecars.
+
+    before = verify()
+    current = (app / model.MARK).read_bytes()
+    desired = model.manifest(payload)
+    if current == desired.encode("ascii"):
+        print("FT8/FT4 is already current. Installation verified. No files changed.")
+        return
+    old, new = model.sha(current), model.sha(desired.encode("ascii"))
+    model.require(old in BUILDS and new in BUILDS and BUILDS.index(old) < BUILDS.index(new),
+                  "Unrecognized app version or downgrade. Existing installation left intact.")
+
+    stage = Path(tempfile.mkdtemp(prefix=".k4-ft8-update-", dir=str(app.parent)))
+    cleanup = True
+    try:
+        stage_program(model, stage, payload, desired)
+        # Never let an interruption remove the only backup. After exchange the
+        # old directory stays at 'stage' until the new installation checks out.
+        cleanup = False
+        try:
+            exchange(app, stage)
+        except (OSError, RuntimeError):
+            cleanup = True
+            raise
+        try:
+            sync_dir(app.parent)
+            model.checked_text(app / model.MARK, desired)
+            model.require(verify() == before, "FT8/FT4 data changed during update.")
+        except BaseException:
+            try:
+                exchange(app, stage)
+                sync_dir(app.parent)
+            except BaseException as error:
+                raise RuntimeError("Rollback could not be confirmed. Keep both directories "
+                                   "for recovery: " + str(app) + " and " + str(stage)) from error
+            cleanup = True
+            print("Update verification failed. Previous program restored.")
+            raise
+        cleanup = True
+    finally:
+        if cleanup:
+            shutil.rmtree(stage)
+            sync_dir(app.parent)
+    print("Updated FT8/FT4. Logbook, saved login, settings and per-band calibration preserved.")
 
 
 def check_executables():
@@ -87,14 +194,20 @@ def main():
             return
         if model.exists(disabled):
             model.require(not model.exists(model.ROW_DROP), "Conflicting Fn startup entries.")
-            model.require(not install, "Custom Fn row disabled. Use --enable-ui to restore it.")
-            # Offline removal must still work without loading a broken display.
+            model.require(not install or model.exists(model.APP),
+                          "Custom Fn row disabled. Use --enable-ui to restore it.")
+            # An update or removal must never re-enable a bypassed display.
             model.ROW_DROP = disabled
         if install:
             def verify_boot():
                 for path in model.LINKS:
                     subprocess.run(["systemctl", "--root=/", "is-enabled", path.name], check=True)
-            model.install(payload, account.ensure_account, verify_boot)
+            if model.exists(model.APP):
+                update(model, payload, verify_boot)
+                if model.ROW_DROP == disabled:
+                    print("The custom Fn row remains disabled. Use --enable-ui to restore it.")
+            else:
+                model.install(payload, account.ensure_account, verify_boot)
         elif model.exists(model.APP):
             identity = account.lookup_account()
             model.require(identity is not None, "Missing restricted account.")

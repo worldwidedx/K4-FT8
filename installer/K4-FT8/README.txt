@@ -5,15 +5,26 @@ Elecraft executable is modified or replaced. The installer writes to
 the internal Linux disk and adds startup settings that load a plug-in
 into the stock display. Keep this USB drive for display recovery.
 
-Full instructions and corresponding source for v0.1.1-beta
-https://github.com/worldwidedx/K4-FT8/tree/v0.1.1-beta
+Full instructions and corresponding source for v0.1.2-beta
+https://github.com/worldwidedx/K4-FT8/tree/v0.1.2-beta
 See LICENSES/NOTICE.md for third-party credits and licenses.
 
 Extract the K4-FT8 folder to the root of a bootable SystemRescue USB
 stick. If K4-Install is already present, keep both folders side by side.
 The mapper and a K4 Linux login are optional. Use the SystemRescue console.
 
-1. Export any contacts you want to keep to a separate USB drive. If you
+UPDATING AN EXISTING INSTALLATION
+
+Run the same command as a first installation. Do not uninstall first.
+From v0.1.0-beta the update adds the split Practice panel. The v0.1.1-beta
+app is already current, so the installer only verifies it. You keep your
+internal log and export history, saved app login, callsign, grid, mode,
+sequencing, per-band calibration and downloaded ALLCALL data. An existing
+custom Fn row stays enabled or disabled as you left it.
+
+INSTALL OR UPDATE
+
+1. For a backup, export your contacts to a separate USB drive. If you
    have station settings or calibration values only in a one-boot trial,
    note them before powering down. The trial's RAM files vanish at reboot.
    An existing FT8/FT4 disk log and saved app login are preserved.
@@ -22,8 +33,10 @@ The mapper and a K4 Linux login are optional. Use the SystemRescue console.
    bash /run/archiso/bootmnt/K4-FT8/Install-K4-FT8
 
 3. Check the disk and hostname. Enter the internal K4 root partition path,
-   then type the exact INSTALL confirmation printed on the console.
-   After successful installation press Enter and boot the internal disk.
+   then type the exact confirmation printed on the console. Expect INSTALL
+   for a new installation or UPDATE for an existing one. If you expected
+   an update and see INSTALL, cancel and check the disk. Keep power on
+   until the installer finishes. Press Enter and boot the internal disk.
 4. Tap Fn. Hold FT8/FT4 to enter Setup. Check Remote Password, station
    identity and per-band calibration. Tapping FT8/FT4 opens the receiver.
    The installer and boot process never enable TX.
@@ -38,9 +51,10 @@ It reuses the mapper's limited k4user account or creates a locked one
 if missing. On a fresh radio that will also use the existing MIDI mapper,
 install the mapper first. Its earlier installer expects to create k4user.
 
-FT8/FT4 starts at every internal boot. Repeating this install verifies a
-matching installation. It will not overwrite a different FT8/FT4 package. The Fn
-row is shared. A compatible existing API 1 row is reused.
+FT8/FT4 starts at every internal boot. The installer checks the existing
+program, startup entries and limited account before replacing any files.
+If an update stops, keep the console output and check the reported problem.
+Do not uninstall to retry. Uninstall deletes your app data.
 
 DISPLAY RECOVERY
 

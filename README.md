@@ -2,11 +2,11 @@
 
 **Operate FT8 and FT4 directly from your Elecraft K4 touchscreen.** Open **Fn → FT8/FT4** to see the waterfall, decode signals, answer a CQ and log contacts. Once installed, the app runs on the K4’s internal processor. You can operate with the touchscreen or a mouse, without a separate computer or USB audio cable.
 
-**[Download v0.1.1-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.1-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.1-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.1-beta)
+**[Download v0.1.2-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.2-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.2-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.2-beta)
 
 > **No Elecraft code is patched or replaced. No firmware is flashed.** The download contains no Elecraft firmware or programs. K4-FT8 is an independent, removable add-on. It writes its own files to the K4’s internal Linux disk and adds startup settings so the original display program loads a Qt plug-in. The plug-in adds a second Fn row and keeps all seven original buttons available.
 
-This is a **public beta**. The plug-in runs inside the display program, so a firmware change can affect the display or radio controls. Keep the installer USB for recovery. The original installer was tested through installation, removal and reinstallation on a K4. The new Practice panel was tested on the same radio using a temporary load. A first installation with no existing add-ons has been simulated. Compatibility across all K4 hardware and firmware releases is unverified.
+This is a **public beta**. The plug-in runs inside the display program, so a firmware change can affect the display or radio controls. Keep the installer USB for recovery. The original installation, removal, reinstallation and split Practice panel were tested on a K4. The new update process was tested on simulated installations of both previous betas. Compatibility across all K4 hardware and firmware releases is unverified.
 
 ## What you can do
 
@@ -37,13 +37,22 @@ Watch incoming decodes on the left and the simulated exchange on the right. The 
 
 ![FT8 Practice on the K4 showing live reception beside the simulated TX and RX message history](screenshots/ft8-practice-tx.png)
 
+## Updating an existing installation
+
+**Keep the app installed.** The v0.1.2-beta installer preserves your FT8/FT4 log and export history, saved app login, callsign, grid, sequencing, selected mode, per-band calibrations and downloaded ALLCALL data. It leaves the shared Fn row and other apps in place.
+
+- **From v0.1.0-beta** the update adds the split Practice panel.
+- **From v0.1.1-beta** the radio already has the current app. Refresh the installer on your USB drive for future use. Running it on the radio now just verifies the installation.
+
+For a backup, use **Setup → Logbook → Export All** on a separate drive. Extract the new installer ZIP to the root of your SystemRescue USB, replacing the files in **K4-FT8**. Follow [the installation steps](#installation) and expect **UPDATE** when you confirm the disk. If you see **INSTALL** instead, cancel and check the disk selection.
+
+The installer verifies the current app before replacing it and restores the previous program if the new installation fails verification. If it stops, save the console output. **Do not uninstall to retry.** Uninstall deletes the app’s private data.
+
 ## Before you install
 
 Have a USB keyboard, a display that shows the K4 boot menu, and a spare USB drive of at least 2 GB. Use a computer to prepare the drive. The installer runs from SystemRescue, so you do not need a K4 Linux password, SSH access, a compiler or another add-on.
 
 You will need your **K4 Remote password** from the radio’s globe menu and an available remote client slot. The app shares one audio connection over the K4’s own loopback interface on port 9205. No router port forwarding is needed.
-
-**Coming from v0.1.0-beta?** This version adds the split Practice panel. The installer checks identical installations and cannot upgrade a different version in place. Before removing an earlier version, export and verify your ADIF log, and note your station settings. [Uninstall the previous version](#removal-and-recovery), install this one and repeat setup and calibration. The internal log and saved app login are deleted during uninstall.
 
 If you also plan to install the [K4 MIDI and Keyboard Mapper](https://github.com/worldwidedx/K4-MIDI-Keyboard-Mapper) on a clean radio, install the mapper first. Its original installer expects to create the shared account. K4-FT8 can create or reuse that account.
 
@@ -51,7 +60,7 @@ If you also plan to install the [K4 MIDI and Keyboard Mapper](https://github.com
 
 ### 1. Prepare the USB drive
 
-If you already have a writable SystemRescue stick for the mapper, skip to step 3 below. **Creating a new bootable stick erases the selected USB drive.**
+If you already have a writable SystemRescue stick, skip to step 3 below. **Creating a new bootable stick erases the selected USB drive.**
 
 1. Download the [SystemRescue amd64 ISO](https://www.system-rescue.org/Download/) and verify its checksum. The test stick used SystemRescue 13.03.
 2. Follow the [official USB instructions](https://www.system-rescue.org/Installing-SystemRescue-on-a-USB-memory-stick/). On Windows, use [Rufus](https://rufus.ie/), select the intended drive and ISO, keep the ISO volume label and choose **ISO Image mode** for a writable drive. On Linux, use SystemRescue USB Writer.
@@ -70,10 +79,12 @@ GitHub’s **Source code** archives are for developers. The ready-to-run ZIP con
    ```
 
 3. Review the disk list. Enter the path of the K4’s **internal ext4 root partition**. The suggested partition is a starting point. The installer checks the selected partition read-only and displays its path and hostname. If you cannot identify the K4 disk, cancel with **Ctrl+C**.
-4. Once you have verified both values, type the exact **INSTALL** confirmation shown. Keep power connected until the installer reports completion.
+4. Once you have verified both values, type the exact confirmation shown. A new installation asks for **INSTALL** followed by the partition path. An existing installation asks for **UPDATE** followed by the path. Keep power connected until the installer reports completion.
 5. Press **Enter** to reboot. Boot from the internal drive and put the installer USB aside for recovery. Open **Fn** and look for **FT8/FT4** below the original buttons.
 
 ### 3. Set up and check reception
+
+After an update you can skip the first two steps if your saved login and station settings are already in place.
 
 1. In **Fn**, **press and hold FT8/FT4** to open Setup without retuning. Choose **Remote Password**, enter the existing K4 globe password and tap **Save Password**. This saves a separate app login on the radio. It leaves the globe password unchanged.
 2. Open **Station Setup**, enter your callsign and grid, and tap **Save**. Review **TX Sequencing**.
@@ -108,4 +119,4 @@ This disables **all** custom Fn buttons across reboots. Use the same command wit
 
 [Build and test instructions](BUILDING.md) · [Installer details](installer/README.md) · [Shared Fn row](FN-ROW.md) · [Third-party notices and licenses](LICENSES/NOTICE.md)
 
-K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.1-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.
+K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.2-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.
