@@ -5,8 +5,8 @@ Elecraft executable is modified or replaced. The installer writes to
 the internal Linux disk and adds startup settings that load a plug-in
 into the stock display. Keep this USB drive for display recovery.
 
-Full instructions and corresponding source for v0.1.0-beta
-https://github.com/worldwidedx/K4-FT8/tree/v0.1.0-beta
+Full instructions and corresponding source for v0.1.1-beta
+https://github.com/worldwidedx/K4-FT8/tree/v0.1.1-beta
 See LICENSES/NOTICE.md for third-party credits and licenses.
 
 Extract the K4-FT8 folder to the root of a bootable SystemRescue USB

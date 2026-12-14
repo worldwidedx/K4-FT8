@@ -8,7 +8,9 @@
 #include <QtGui/QHideEvent>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
-#include <QtWidgets/QDialog>
+#include <QtWidgets/QWidget>
+#include <QtGui/QCloseEvent>
+#include <QtGui/QShowEvent>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPlainTextEdit>
@@ -16,44 +18,51 @@
 #include <QtWidgets/QVBoxLayout>
 #include <functional>
 
-// A native, parented sheet over the FT8 screen. No transport or audio writer.
-class Ft8PracticeExchange final : public QDialog
+// Shares the RX layout with LiveExchange. No transport or audio writer.
+class Ft8PracticeExchange final : public QWidget
 {
 public:
     explicit Ft8PracticeExchange(QWidget *parent)
-        : QDialog(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint) {
+        : QWidget(parent) {
         setObjectName("k4Ft8Exchange");
-        setWindowTitle("FT8 practice exchange");
-        setWindowModality(Qt::WindowModal);
         setAttribute(Qt::WA_StyledBackground);
-        setStyleSheet(
-            "#k4Ft8Exchange {background:#101b26; border:2px solid #436079;}"
-            "#k4Ft8Exchange QLabel, #k4Ft8Exchange QCheckBox {background:transparent; color:#e5edf4; border:0; font:17px sans-serif;}"
-            "#k4Ft8Exchange QLabel#k4Ft8ExchangeTitle {color:white; font:bold 23px sans-serif;}"
-            "#k4Ft8Exchange QLabel#k4Ft8ExchangeStatus {color:#8ee7c2; font:bold 18px sans-serif;}"
-            "#k4Ft8Exchange QLabel#k4Ft8ExchangeMessage {background:#0a1119; color:white; padding:7px; font:bold 25px sans-serif;}"
-            "#k4Ft8Exchange QPushButton, #k4Ft8Exchange QComboBox {background:#273e50; color:white; border:1px solid #668399;"
-            " padding:4px 12px; border-radius:4px; font:bold 16px sans-serif;}"
-            "#k4Ft8Exchange QPushButton:pressed {background:#42667e;}"
-            "#k4Ft8Exchange QPushButton:disabled {background:#1d2d3a; color:#8198aa;}"
-            "#k4Ft8Exchange QPlainTextEdit {background:#0c141e; color:#d4e0e8; border:1px solid #344b5e; font:16px monospace;}");
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(14,12,14,12);
-        layout->setSpacing(6);
-        auto *header = new QHBoxLayout;
+        setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);
+        setStyleSheet("#k4Ft8Exchange {background:#101b26;border:1px solid #435666;}"
+            "#k4Ft8Exchange QCheckBox {color:#d9e6ee;font:15px sans-serif;}"
+            "#k4Ft8Exchange QCheckBox::indicator {width:20px;height:20px;}"
+            "#k4Ft8Exchange QLabel {color:#d9e6ee;font:15px sans-serif;background:transparent;}"
+            "#k4Ft8Exchange #k4Ft8ExchangeTitle {color:#fff;font:bold 18px sans-serif;}"
+            "#k4Ft8Exchange #k4Ft8ExchangeMessage {color:#fff;font:bold 21px sans-serif;}"
+            "#k4Ft8Exchange #k4Ft8ExchangeStatus {color:#8ee7c2;font:16px sans-serif;}"
+            "#k4Ft8Exchange QPushButton,#k4Ft8Exchange QComboBox {background:#284152;color:white;"
+            "font:bold 15px sans-serif;padding:2px 8px;border:1px solid #768c9e;border-radius:4px;}"
+            "#k4Ft8Exchange QPushButton#k4Ft8ExchangeHalt {background:#623329;border-color:#b37860;}"
+            "#k4Ft8Exchange QPushButton:disabled {background:#1c2933;color:#82919b;border-color:#40505b;}"
+            "#k4Ft8Exchange QPlainTextEdit {background:#0b151e;color:#c9dbe6;"
+            "border:1px solid #314352;font:19px monospace;}");
+        auto *layout=new QVBoxLayout(this);
+        layout->setContentsMargins(9,6,9,6);
+        layout->setSpacing(3);
+        auto *header=new QHBoxLayout;
         layout->addLayout(header);
-        title = label("FT8 exchange · Practice","k4Ft8ExchangeTitle");
+        title = label("Practice","k4Ft8ExchangeTitle");
         header->addWidget(title,1);
-        auto *back = button("Back","k4Ft8ExchangeBack");
+        disableButton = button("TX Disable","k4Ft8ExchangeDisable");
+        header->addWidget(disableButton);
+        auto *back = button("Hide","k4Ft8ExchangeBack");
+        back->setMinimumWidth(52);
+        back->setToolTip("Expand the receive list and keep the simulation running");
         header->addWidget(back);
         target = label(QString(),"k4Ft8ExchangeTarget"); layout->addWidget(target);
         readings = label(QString(),"k4Ft8ExchangeReports"); layout->addWidget(readings);
-        auto *messageLabel = label("Next message","k4Ft8ExchangeMessageLabel"); layout->addWidget(messageLabel);
         next = label(QString(),"k4Ft8ExchangeMessage"); layout->addWidget(next);
         status = label(QString(),"k4Ft8ExchangeStatus"); layout->addWidget(status);
         log = new QPlainTextEdit(this);
         log->setObjectName("k4Ft8ExchangeHistory");
         log->setReadOnly(true);
+        log->document()->setDocumentMargin(2);
+        log->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
+        log->setMinimumHeight(25);
         log->setFocusPolicy(Qt::NoFocus);
         log->setPlaceholderText("Simulated TX and RX messages appear here.");
         layout->addWidget(log,1);
@@ -61,18 +70,23 @@ public:
         layout->addWidget(picker,1);
         auto *controls = new QHBoxLayout;
         layout->addLayout(controls);
+        controls->setSpacing(5);
         picker->addControls(controls);
         responses = new QCheckBox("Simulate replies",this);
         responses->setObjectName("k4Ft8PracticeReplies"); controls->addWidget(responses);
         controls->addStretch();
-        callers = new QComboBox(this); callers->setObjectName("k4Ft8PracticeCallers"); controls->addWidget(callers);
+        callers = new QComboBox(this); callers->setObjectName("k4Ft8PracticeCallers");
+        callers->setMinimumContentsLength(5);
+        callers->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        callers->setMinimumHeight(36);
+        controls->addWidget(callers);
         stepButton = button("Queue next","k4Ft8ExchangeAdvance"); controls->addWidget(stepButton);
         haltButton = button("Halt","k4Ft8ExchangeHalt"); controls->addWidget(haltButton);
-        disableButton = button("TX Disable","k4Ft8ExchangeDisable"); controls->addWidget(disableButton);
+        haltButton->setMinimumWidth(60);
 
         picker->onOpen = [this](bool open) {
             log->setVisible(!open);
-            responses->setVisible(!open);
+            if (!open) log->moveCursor(QTextCursor::End);
             refreshChoices(QDateTime::currentMSecsSinceEpoch(),open);
         };
         picker->onPick = [this](const QString &tail) {
@@ -83,9 +97,9 @@ public:
             QScopedValueRollback<bool> navigation(returningToList,true);
             hide();
         });
-        connect(haltButton,&QPushButton::clicked,this,[this] { halt(); });
+        connect(haltButton,&QPushButton::clicked,this,[this] { close(); });
         connect(disableButton,&QPushButton::clicked,this,[this] {
-            halt(); close();
+            close();
             if (onDisable) onDisable();
         });
         connect(responses,&QCheckBox::toggled,this,[this](bool checked) { run.simulateReplies = checked; });
@@ -104,15 +118,19 @@ public:
             else run.tick(now);
             refresh(now);
         });
+        hide();
     }
+    std::function<void(bool)> onPanelVisible;
+    QString contact() const { return run.partner; }
     std::function<void()> onDisable;
     std::function<void()> onSequenceChanged;
     bool isRunning() const { return run.running(); }
     void setFt4(bool value) {
         if (isRunning() || ft4==value) return;
         ft4=value;
-        title->setText(Ft8Timing::mode(ft4)+" exchange · Practice");
-        setWindowTitle(title->text());
+        auto font=log->font();
+        font.setLetterSpacing(QFont::AbsoluteSpacing,ft4 ? -0.5 : 0);
+        log->setFont(font);
     }
     bool hasReplyPreview() const { return isVisible() && run.ft4==ft4 && run.replyPreview(); }
     // The parent snapshots hasReplyPreview() on the header button press.
@@ -147,21 +165,31 @@ public:
     }
 
 protected:
+    void showEvent(QShowEvent *event) override {
+        QWidget::showEvent(event);
+        if (onPanelVisible) onPanelVisible(true);
+    }
     void hideEvent(QHideEvent *event) override {
         picker->dismiss();
-        if (!returningToList) halt();
-        QDialog::hideEvent(event);
+        if (!returningToList && isRunning()) halt();
+        QWidget::hideEvent(event);
+        if (onPanelVisible) onPanelVisible(false);
+    }
+    void closeEvent(QCloseEvent *event) override {
+        if (isRunning()) halt();
+        QWidget::closeEvent(event);
     }
 
 private:
     QLabel *label(const QString &text, const char *name) {
         auto *result = new QLabel(text,this);
         result->setObjectName(name); result->setTextFormat(Qt::PlainText);
+        result->setWordWrap(true);
         return result;
     }
     QPushButton *button(const QString &text,const char *name) {
         auto *result = new QPushButton(text,this);
-        result->setObjectName(name); result->setAutoDefault(false); result->setMinimumHeight(40);
+        result->setObjectName(name); result->setAutoDefault(false); result->setMinimumHeight(36);
         return result;
     }
     void configure(int txHz,const Ft8PracticeSettings &settings) {
@@ -184,27 +212,22 @@ private:
         if (isVisible()) hide();
         clockAnchor = QDateTime::currentMSecsSinceEpoch(); elapsed.start();
         run.begin(enabled,clockAnchor);
-        // Keep the existing main header accessible from a disarmed preview.
-        setWindowModality(enabled ? Qt::WindowModal : Qt::NonModal);
-        if (run.replyPreview()) run.status = "Preview only · TX Enable starts this practice reply";
+        if (run.replyPreview()) run.status = "Preview only · TX Enable starts the reply";
         disableButton->setVisible(enabled);
-        QWidget *panel = parentWidget();
-        const QSize size(qMin(880,panel->width()-20),qMin(448,panel->height()-20));
-        setGeometry(QRect(panel->mapToGlobal(QPoint((panel->width()-size.width())/2,
-                                                   (panel->height()-size.height())/2)),size));
         refresh(clockAnchor);
-        show(); raise(); activateWindow();
+        show();
         if (run.running()) timer.start();
     }
     void updateTarget() {
         const QString station = run.partner.isEmpty() ? QString("CQ") : run.partner;
-        const QString rx = run.rxHz ? QString::number(run.rxHz) : QString("—");
-        target->setText(QString("%1   ·   RX %2 Hz   ·   TX %3 Hz   ·   %4 slots")
-                        .arg(station,rx).arg(run.txHz).arg(run.even ? "Even" : "Odd"));
+        title->setText("Practice · "+station);
+        const QString rx = run.rxHz ? QString("RX %1 Hz   ·   ").arg(run.rxHz) : QString();
+        target->setText(rx+QString("TX %1 Hz   ·   %2 slots").arg(run.txHz).arg(run.even ? "Even" : "Odd"));
     }
     void refreshChoices(qint64 now,bool open) {
         const auto state = run.state;
         const bool choosing = state == Ft8PracticeQso::State::ChooseCaller;
+        responses->setVisible(!open && !choosing && state!=Ft8PracticeQso::State::Manual);
         callers->setVisible(!open && choosing);
         stepButton->setVisible(!open && (choosing || state == Ft8PracticeQso::State::Manual));
         stepButton->setText(choosing ? "Answer caller" : "Queue next");
@@ -216,16 +239,29 @@ private:
         haltButton->setEnabled(run.running());
         responses->setEnabled(run.running());
         updateTarget();
-        readings->setText(QString("Our report  %1       Their report  %2       Attempts  %3 / %4")
+        readings->setText(QString("Sent %1   ·   Rcvd %2   ·   Attempts %3 / %4")
                           .arg(run.sentReport.isEmpty() ? QString("—") : run.sentReport,
                                run.receivedReport.isEmpty() ? QString("—") : run.receivedReport)
                           .arg(run.attempts).arg(run.maxAttempts));
         next->setText(run.nextMessage);
         if (lastHistory != run.history) {
             lastHistory = run.history;
-            log->setPlainText(run.history.join('\n'));
+            // Practice is identified in the title and status. Use the same
+            // compact time, direction and message columns as the live panel.
+            auto rows=run.history;
+            for (auto &row : rows) row.replace("   Sim TX   "," TX ").replace("   Sim RX   "," RX ");
+            log->setPlainText(rows.join('\n'));
             log->moveCursor(QTextCursor::End);
         }
+        const bool sending=run.state==Ft8PracticeQso::State::Transmitting;
+        if (sending && log->extraSelections().isEmpty()) {
+            QTextEdit::ExtraSelection active;
+            active.cursor=log->textCursor();
+            active.cursor.movePosition(QTextCursor::End);
+            active.cursor.select(QTextCursor::BlockUnderCursor);
+            active.format.setForeground(QColor("#ffbc85"));
+            log->setExtraSelections({active});
+        } else if (!sending && !log->extraSelections().isEmpty()) log->setExtraSelections({});
         if (!run.running()) timer.stop();
         if (onSequenceChanged) onSequenceChanged();
     }

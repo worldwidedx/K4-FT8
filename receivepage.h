@@ -558,7 +558,9 @@ public:
         panes->addWidget(table,61);
         liveExchange=new LiveExchange(this);
         panes->addWidget(liveExchange,39);
-        liveExchange->onPanelVisible=[this](bool visible) { setDecodeColumns(visible); };
+        exchange=new Ft8PracticeExchange(this);
+        panes->addWidget(exchange,39);
+        exchange->onPanelVisible=liveExchange->onPanelVisible=[this](bool visible) { setDecodeColumns(visible); };
         layout->addLayout(panes,1);
         auto *footer = new QHBoxLayout;
         selected = label(stationHint(),"k4Ft8Selected");
@@ -588,7 +590,6 @@ public:
             if (setupAction->text()=="Station Setup") setup->openStation();
             else setup->openCalibration();
         });
-        exchange = new Ft8PracticeExchange(this);
         exchange->onSequenceChanged = liveExchange->onSequenceChanged = [this] { updateSequenceControls(); };
         liveExchange->disarm = [this](const QString &reason) { haltLive(reason); };
         liveExchange->haltExchange = [this](const QString &reason) { cancelExchange({},reason); };
@@ -1054,10 +1055,8 @@ private:
             liveExchange->show();
             return true;
         }
-        if (!exchange->isRunning() && !exchange->isVisible()) return false;
+        if (!exchange->isRunning()) return false;
         exchange->show();
-        exchange->raise();
-        exchange->activateWindow();
         return true;
     }
     static QString stationHint() { return QStringLiteral("Tap a station to follow · Hold to reply"); }
@@ -1068,6 +1067,20 @@ private:
         follow(item->data(Qt::UserRole).toString());
         selectDecode(row);
         if (switchLiveStation(item,reply)) return;
+        if (!live && (exchange->isRunning() || exchange->isVisible())) {
+            const auto decode=QJsonObject::fromVariantMap(item->data(Qt::UserRole+1).toMap());
+            const auto station=Ft8PracticeQso::sender(decode);
+            if (station!=exchange->contact()) {
+                // RX is usable while practising. Retire an old preview before
+                // TX Enable can start it, or switch an active simulated reply.
+                if (exchange->isRunning()) {
+                    const auto options=Ft8PracticeSettings::load();
+                    if (station.isEmpty() || station==options.call) return;
+                    reply=true;
+                }
+                exchange->close();
+            }
+        }
         if (!reply) {
             if (!sequenceRunning() && !Ft8PracticeSettings::load().holdTx)
                 selectTx(table->item(row,3)->text().toInt());

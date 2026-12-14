@@ -1,7 +1,7 @@
 # K4-FT8 third-party notices
 
-[Download the source for v0.1.0-beta](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.0-beta.zip)
-or [read the build instructions](https://github.com/worldwidedx/K4-FT8/blob/v0.1.0-beta/BUILDING.md).
+[Download the source for v0.1.1-beta](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.1-beta.zip)
+or [read the build instructions](https://github.com/worldwidedx/K4-FT8/blob/v0.1.1-beta/BUILDING.md).
 
 ## Encoder and decoder
 
