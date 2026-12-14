@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.zip binary
+receiver/ALLCALL7.TXT -text
+receiver/*.dat -text
+LICENSES/* -text
+deps/** -text

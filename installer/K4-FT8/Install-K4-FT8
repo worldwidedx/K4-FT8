@@ -1,0 +1,22 @@
+#!/bin/bash
+# Run with bash from the same SystemRescue stick as the keyboard and MIDI mapper.
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+for arg in "$@"; do
+    if [[ $arg == --help ]]; then exec bash ./install.sh --help; fi
+done
+if ! log=$(mktemp "./install-$(date +%Y%m%d-%H%M%S)-XXXXXX.log" 2>/dev/null); then
+    log=$(mktemp /tmp/k4-ft8-install-XXXXXX.log)
+fi
+log=$(realpath "$log")
+echo "Saving installer output to $log"
+if bash ./install.sh "$@" --no-reboot 2>&1 | tee "$log"; then
+    echo "Operation complete. Review the messages above or read $log."
+else
+    echo "Installer stopped. The rescue console will stay open. Read $log."
+    exit 1
+fi
+for arg in "$@"; do [[ $arg != --no-reboot ]] || exit 0; done
+echo "Boot from the internal K4 disk after reboot."
+read -r -p "Press Enter to reboot or type stay to keep this console open: " answer
+[[ -n $answer ]] || systemctl reboot

@@ -1,0 +1,89 @@
+# K4-FT8
+
+**Operate FT8 and FT4 directly from your Elecraft K4 touchscreen.** Open **Fn → FT8/FT4** to see the waterfall, decode signals, answer a CQ and log contacts. Once installed, the app runs on the K4’s internal processor. You can operate with the touchscreen or a mouse, without a separate computer or USB audio cable.
+
+**[Download the USB installer](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.0-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.0-beta/K4-FT8-Install.zip.sha256) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.0-beta) · [Removal and recovery](#removal-and-recovery)
+
+> **No Elecraft code is patched or replaced. No firmware is flashed.** The download contains no Elecraft firmware or programs. K4-FT8 is an independent, removable add-on. It writes its own files to the K4’s internal Linux disk and adds startup settings so the original display program loads a Qt plug-in. The plug-in adds a second Fn row and keeps all seven original buttons available.
+
+This is a **public beta**, independent of Elecraft. The plug-in runs inside the display program, so a firmware change can affect the display or radio controls. Keep the installer USB for recovery. Installation, removal and reinstallation have been tested on a K4. A first installation with no existing add-ons has been tested in a simulated environment. Compatibility across all K4 hardware and firmware releases is unverified.
+
+## What you can do
+
+- Switch between **FT8** and **FT4** and choose a band from the mode’s frequency list.
+- Follow stations on the waterfall. Green CQs are new to your log, light red CQs are from stations already logged, and yellow rows are addressed to you.
+- See incoming signals alongside the exchange. Choose odd or even CQ periods, use automatic sequencing or select the next message manually.
+- Practice exchanges, save a measured TX audio level per band, and export FT8 and FT4 contacts as ADIF.
+
+## Before you install
+
+Have a USB keyboard, a display that shows the K4 boot menu, and a spare USB drive of at least 2 GB. Use a computer to prepare the drive. The installer runs from SystemRescue, so you do not need a K4 Linux password, SSH access, a compiler or another add-on.
+
+You will need your **K4 Remote password** from the radio’s globe menu and an available remote client slot. The app shares one audio connection over the K4’s own loopback interface on port 9205. No router port forwarding is needed.
+
+If you already use K4-FT8, export your contacts before changing installations. Repeating the same install checks the installed files. This beta cannot upgrade a different version in place.
+
+If you also plan to install the [K4 MIDI and Keyboard Mapper](https://github.com/worldwidedx/K4-MIDI-Keyboard-Mapper) on a clean radio, install the mapper first. Its original installer expects to create the shared account. K4-FT8 can create or reuse that account.
+
+## Installation
+
+### 1. Prepare the USB drive
+
+If you already have a writable SystemRescue stick for the mapper, skip to step 3 below. **Creating a new bootable stick erases the selected USB drive.**
+
+1. Download the [SystemRescue amd64 ISO](https://www.system-rescue.org/Download/) and verify its checksum. The test stick used SystemRescue 13.03.
+2. Follow the [official USB instructions](https://www.system-rescue.org/Installing-SystemRescue-on-a-USB-memory-stick/). On Windows, use [Rufus](https://rufus.ie/), select the intended drive and ISO, keep the ISO volume label and choose **ISO Image mode** for a writable drive. On Linux, use SystemRescue USB Writer.
+3. Download **K4-FT8-Install.zip** from the link above. Compare its SHA-256 hash with the published checksum. On Windows, run `Get-FileHash .\K4-FT8-Install.zip -Algorithm SHA256` in PowerShell from the download folder.
+4. Extract the ZIP to the top level of the USB drive. Check that **K4-FT8** contains **Install-K4-FT8**, **payload.tar.gz** and **SHA256SUMS**. Keep all the extracted files together. The folder can sit beside an existing **K4-Install** folder. Eject the drive.
+
+GitHub’s **Source code** archives are for developers. The ready-to-run ZIP contains the prebuilt programs and installation files.
+
+### 2. Install on the K4
+
+1. Shut down the K4 normally. Connect the USB keyboard, display and installer drive. Power up, choose the USB drive in the one-time boot menu, and select **Boot SystemRescue using default options**.
+2. At the SystemRescue console, enter this command exactly.
+
+   ```bash
+   bash /run/archiso/bootmnt/K4-FT8/Install-K4-FT8
+   ```
+
+3. Review the disk list. Enter the path of the K4’s **internal ext4 root partition**. The suggested partition is a starting point. The installer checks the selected partition read-only and displays its path and hostname. If you cannot identify the K4 disk, cancel with **Ctrl+C**.
+4. Once you have verified both values, type the exact **INSTALL** confirmation shown. Keep power connected until the installer reports completion.
+5. Press **Enter** to reboot. Boot from the internal drive and put the installer USB aside for recovery. Open **Fn** and look for **FT8/FT4** below the original buttons.
+
+### 3. Set up and check reception
+
+1. In **Fn**, **press and hold FT8/FT4** to open Setup without retuning. Choose **Remote Password**, enter the existing K4 globe password and tap **Save Password**. This saves a separate app login on the radio. It leaves the globe password unchanged.
+2. Open **Station Setup**, enter your callsign and grid, and tap **Save**. Review **TX Sequencing**.
+3. Return to **Fn** and **tap FT8/FT4**. On a supported band the app selects **DATA A** and tunes the main receiver to a digital calling frequency. Check the selected mode and band. **Back** leaves the radio at the selected frequency and mode.
+4. Leave **TX Enable** off. Check for a moving waterfall, synchronized UTC and decoded signals on an active band. An optional prompt offers newer callsign data from WSJT-X when available.
+
+## First exchange
+
+The app opens with transmission disabled. The **Live RF** selector and **TX Enable** are separate controls. Choose **Practice** to try sequencing without transmitting. Tap a station to follow it. Hold its row or double-click to prepare a reply. Tap the waterfall for RX, or hold it or right-click to position the TX marker.
+
+Before using **Live RF**, verify the band, frequency, station settings, power and clock. In **Setup → TX Audio Calibration**, run **Calibrate in K4 TEST** and check that the band shows a saved measurement. **TEST calibration can switch an external amplifier relay.** A practice calibration is simulated.
+
+With live transmission enabled, selecting a reply can start it immediately. **Halt** stops the current attempt and leaves TX enabled. **Hide** leaves sequencing active. Use the header control to return to **Receive Only** when finished.
+
+## Removal and recovery
+
+**Export your log first.** Insert a separate, single-volume FAT32 drive in the front USB port and choose **Setup → Logbook → Export All**. Verify your ADIF file before removal.
+
+**From the touchscreen** — Return to receive, turn TX off and hold **FT8/FT4** in **Fn**. Choose **Uninstall FT8/FT4**, confirm **Are you sure?**, then choose **Keep Fn Row** or **Remove Fn Row**. Other installed apps may require the row. The displays restart during removal.
+
+Uninstall permanently deletes the app, its internal log, saved app login, settings, calibrations and station files. It preserves the K4 globe password, exported logs, the keyboard/MIDI mapper and the shared locked `k4user` account.
+
+**If the display fails to start** — Boot the SystemRescue stick again. To restore the stock Fn menu while preserving the log, settings and installed services, run this command and follow the disk confirmation prompts.
+
+```bash
+bash /run/archiso/bootmnt/K4-FT8/Install-K4-FT8 --disable-ui
+```
+
+This disables **all** custom Fn buttons across reboots. Use the same command with `--enable-ui` to restore them. Use `--uninstall` only for permanent removal, including the internal log and login. Each action requires confirmation.
+
+## Source and credits
+
+[Build and test instructions](BUILDING.md) · [Installer details](installer/README.md) · [Shared Fn row](FN-ROW.md) · [Third-party notices and licenses](LICENSES/NOTICE.md)
+
+K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.0-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.
