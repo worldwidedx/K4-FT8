@@ -90,7 +90,7 @@ public:
         group = new QButtonGroup(this);
         group->setExclusive(true);
         const QStringList labels{"Station Setup","TX Sequencing","TX Audio Calibration","Logbook","Remote Password",
-                                 "Check USB for Update","Uninstall FT8/FT4"};
+                                 "Update from Front USB","Uninstall FT8/FT4"};
         const QStringList ids{"k4SetupStation","k4SetupSequence","k4SetupCalibration","k4SetupLogbook","k4SetupPassword",
                               "k4SetupUpdate","k4SetupStock"};
         for (int i=0; i<labels.size(); ++i) {

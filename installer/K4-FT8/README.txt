@@ -11,10 +11,11 @@ See LICENSES/NOTICE.md for third-party credits and licenses.
 
 FRONT USB UPDATES
 
-If Setup already has Check USB for Update, copy K4-FT8-Install.zip to
-the top level of a single-volume FAT32 drive. Leave the ZIP intact.
-With the radio in receive and TX disabled on both displays, insert it
-in the front port, tap Fn, hold FT8/FT4 and tap Check USB for Update.
+Use the front USB port only. The updater ignores the rear ports.
+Copy K4-FT8-Install.zip to the top level of a single-volume FAT32
+drive. Leave the ZIP intact. With the K4 in receive and TX disabled
+on both displays, insert the drive in the front USB port. Tap Fn,
+hold FT8/FT4 and tap Update from Front USB.
 Review the versions and what will restart, then choose Install Update
 or Cancel. Keep power on and leave the drive inserted until Update
 complete appears or both displays return. Only a display plug-in change

@@ -48,10 +48,11 @@ int main(int argc,char **argv)
                     peer->setProperty("token",id);
                     pending=peer;
                     if (behavior==Hold) return;
-                    reply.insert("current","v0.1.9-beta");
+                    reply.insert("current",behavior==Missing ? "v0.1.3-beta" : "v0.1.9-beta");
                     if (behavior==Missing || behavior==Current) {
                         reply.insert("ok",false);
-                        reply.insert("text",behavior==Missing ? "No front USB drive found." : "Already up to date.");
+                        reply.insert("text",behavior==Missing ? "Insert one FAT32 flash drive in the front USB port."
+                                                              : "Already up to date.");
                     } else {
                         reply.insert("version",behavior==Older ? "v0.1.8-beta" :
                                                behavior==Invalid ? "unknown" : "v0.1.10-beta");
@@ -111,10 +112,13 @@ int main(int argc,char **argv)
     auto *versions=label("k4UpdateVersions");
     auto *warning=label("k4UpdateWarning");
     CHECK(!checks && !applies && !confirm->isEnabled());
+    CHECK(key("k4SetupUpdate")->text()=="Update from Front USB");
     tap("k4SetupUpdate");
     until([&] { return retry->isVisible(); });
-    CHECK(status->text()=="No front USB drive found." && versions->text().contains("v0.1.9-beta"));
+    CHECK(status->text().contains("front USB port") && versions->text().contains("v0.1.3-beta"));
     CHECK(label("k4UpdateInstructions")->text().contains("K4-FT8-Install.zip"));
+    CHECK(label("k4UpdateInstructions")->text().contains("front USB port only"));
+    CHECK(label("k4UpdateInstructions")->text().contains("rear ports"));
     CHECK(!confirm->isVisible() && !confirm->isEnabled() && cancel->hasFocus());
     CHECK(region(key("k4SetupUpdate")).bottom()<region(key("k4SetupStock")).top());
     snapshot("missing");

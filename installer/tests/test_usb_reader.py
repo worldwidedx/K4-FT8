@@ -58,6 +58,24 @@ class FrontReader(unittest.TestCase):
             usb.read_update()
         self.assertEqual(self.media.commands, [])
 
+    def test_front_port_prompt_with_no_drive_or_multiple_rear_drives(self):
+        with self.assertRaisesRegex(usb.UsbExportError, "front USB port"):
+            usb.read_update()
+        self.media.drive(port="1-3.3")
+        self.media.drive(name="sdc", port="1-3.2")
+        with self.assertRaisesRegex(usb.UsbExportError, "front USB port"):
+            usb.read_update()
+        self.assertEqual(self.media.commands, [])
+
+    def test_busy_front_drive_does_not_fall_back_to_rear(self):
+        self.media.drive()
+        self.media.drive(name="sdc", port="1-3.2")
+        self.media.mountinfo.write_text("2 1 %s / /run/k4mapperusb ro - vfat /dev/sdb1 ro\n"
+                                        % self.media.number + fixtures.AUTOFS)
+        with self.assertRaisesRegex(usb.UsbExportError, "Front USB is busy.*Check Again"):
+            usb.read_update()
+        self.assertEqual(self.media.commands, [])
+
     def test_busy_and_nonfat(self):
         self.media.drive()
         with usb._busy, self.assertRaisesRegex(usb.UsbExportError, "busy"):

@@ -32,7 +32,7 @@ def _mounts():
         yield fields[4], (fields[2], fields[fields.index("-") + 1], fields[5].split(","))
 
 
-def _drive():
+def _drive(*, for_update=False):
     drives = []
     for block in BLOCKS.glob("sd*"):
         if not re.fullmatch(r"sd[a-z]+", block.name) or block.name == "sda":
@@ -45,7 +45,13 @@ def _drive():
             continue
         front = any(p.name == FRONT_PORT for p in disk.parents)
         drives.append((disk, interface.parent, front))
-    candidates = [drive for drive in drives if drive[2]] or drives
+    front_drives = [drive for drive in drives if drive[2]]
+    if for_update:
+        if len(front_drives) != 1:
+            raise UsbExportError("Insert one FAT32 flash drive in the front USB port.")
+        return front_drives[0]
+    # Logbook exports can still use a single rear drive.
+    candidates = front_drives or drives
     if not candidates:
         raise UsbExportError("Insert a FAT32 USB flash drive")
     if len(candidates) != 1:
@@ -61,9 +67,7 @@ def _node_identity(dev, number):
 
 
 def _identify(own_mount=None, *, for_update=False):
-    disk, usb, front = _drive()
-    if for_update and not front:
-        raise UsbExportError("Insert a FAT32 flash drive in the front USB port.")
+    disk, usb, front = _drive(for_update=for_update)
     partitions = [p for p in disk.glob(disk.name + "*") if (p / "partition").exists()]
     if len(partitions) > 1:
         raise UsbExportError("Use a flash drive with a single FAT32 volume")
@@ -71,6 +75,8 @@ def _identify(own_mount=None, *, for_update=False):
     occupied = {m[0] for path, m in _mounts() if path != own_mount}
     for block in [disk] + partitions:
         if (block / "dev").read_text().strip() in occupied or any((block / "holders").iterdir()):
+            if for_update:
+                raise UsbExportError("Front USB is busy. Wait a few seconds, then tap Check Again.")
             raise UsbExportError("USB drive in use · retry when idle")
         if not for_update and (block / "ro").read_text().strip() != "0":
             raise UsbExportError("USB drive is read-only")

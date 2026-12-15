@@ -6,7 +6,7 @@
 
 **New in v0.1.3-beta** — You can use **TX Enable** in FT8 and FT4 even when the K4 can’t confirm network time synchronization. We tested the clock fix on an offline Elecraft K4 with the Ethernet cable unplugged and confirmed that **TX Enable** stayed on in **Live RF**.
 
-This release also adds **Check USB for Update** to Setup. [Install this version once from the boot drive](#updating-an-existing-installation) and you can apply future compatible app updates from the front USB port.
+This release also adds **Update from Front USB** to Setup. [Install this version once from the boot drive](#updating-an-existing-installation) and you can apply future compatible app updates from the front USB port.
 
 > **No Elecraft code is patched or replaced. No firmware is flashed.** The download contains no Elecraft firmware or programs. K4-FT8 is an independent, removable add-on. It writes its own files to the K4’s internal Linux disk and adds startup settings so the original display program loads a Qt plug-in. The plug-in adds a second Fn row and keeps all seven original buttons available.
 
@@ -45,16 +45,16 @@ Watch incoming decodes on the left and the TX exchange on the right. The orange 
 
 **Keep the app installed.** Both update methods preserve your FT8/FT4 log and export history, saved app login, callsign, grid, sequencing, selected mode, per-band calibrations and downloaded ALLCALL data. They leave the shared Fn row and other apps in place. For a backup, use **Setup → Logbook → Export All** on a separate drive.
 
-### If Setup already has Check USB for Update
+### Updating from the front USB port
 
 1. Copy **K4-FT8-Install.zip** to the top level of a single-volume FAT32 flash drive. **Leave the ZIP intact** and keep the exact filename. You don’t need a bootable drive.
-2. With the K4 in receive and TX disabled on both displays, insert the drive in the **front USB port**. Tap **Fn**, hold **FT8/FT4**, then tap **Check USB for Update**.
+2. With the K4 in receive and TX disabled on both displays, insert the drive in the **front USB port**. Tap **Fn**, hold **FT8/FT4**, then tap **Update from Front USB**.
 3. Review both versions and which parts of the app will restart. Choose **Install Update** or **Cancel**. Leave the drive connected and keep the K4 powered on.
-4. If the displays stay on, wait for **Update complete** before removing the drive. If the display plug-in changed, wait for both displays to return, then reopen **Check USB for Update** to confirm the installed version.
+4. If the displays stay on, wait for **Update complete** before removing the drive. If the display plug-in changed, wait for both displays to return, then reopen **Update from Front USB** to confirm the installed version.
 
 Front USB updates leave the K4 running. New encoder and decoder programs take effect on their next use. Changes to station lookup files restart only the FT8/FT4 receiver. Changes to the shared audio controller restart both the controller and its receiver. The LCD and HDMI displays restart only when their FT8/FT4 plug-in changes.
 
-The K4 checks the digital signature offline. A damaged, unsigned or older ZIP won’t install. If the update requires a change to the installation layout or the shared Fn host, use the boot drive.
+The updater checks only the front USB port. It verifies the digital signature offline. A damaged, unsigned or older ZIP won’t install. If the update requires a change to the installation layout or the shared Fn host, use the boot drive.
 
 ### If you’re on v0.1.0-beta through v0.1.2-beta
 

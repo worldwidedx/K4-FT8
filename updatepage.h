@@ -38,8 +38,9 @@ public:
         versions = label("k4UpdateVersions");
         versions->setStyleSheet("font:bold 21px sans-serif;color:#78dfbc;");
         instructions = label("k4UpdateInstructions",
-            "Copy K4-FT8-Install.zip unchanged to the root of a FAT32 drive. "
-            "Insert the drive in the front USB port and leave it in until the update finishes.");
+            "Use the front USB port only. The updater ignores the rear ports.\n\n"
+            "Copy K4-FT8-Install.zip to the top level of a FAT32 drive without extracting it. "
+            "Insert the drive and tap Check Again.");
         saved = label("k4UpdateSaved",
             "Your logbook, saved login, settings, calibrations and ALLCALL data stay on the K4.");
         warning = label("k4UpdateWarning");
