@@ -31,7 +31,7 @@ class Distribution(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "run under unshare -Ur")
-class Upgrade(unittest.TestCase):
+class Installation(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -77,6 +77,8 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(list(layout.APP.parent.glob(".k4-ft8-update-*")), [])
         layout.check_install()
 
+
+class Upgrade(Installation):
     def test_upgrade_then_verify_only(self):
         read = Path.open
 
@@ -128,7 +130,7 @@ class Upgrade(unittest.TestCase):
         self.assert_intact()
 
     def test_staging_or_exchange_failure(self):
-        for module, function in ((layout, "put"), (offline, "exchange")):
+        for module, function in ((layout, "put"), (layout, "exchange")):
             with self.subTest(function=function), patch.object(module, function, side_effect=OSError):
                 with self.assertRaises(OSError):
                     offline.update(layout, self.new, lambda: None)
@@ -141,7 +143,7 @@ class Upgrade(unittest.TestCase):
         self.assert_intact()
 
     def test_failed_rollback_retains_original(self):
-        original = offline.exchange
+        original = layout.exchange
         verify = Mock(side_effect=[None, RuntimeError("boot failed")])
 
         def fail_on_rollback(app, stage):
@@ -149,7 +151,7 @@ class Upgrade(unittest.TestCase):
                 raise OSError("simulated failure")
             original(app, stage)
 
-        with patch.object(offline, "exchange", fail_on_rollback):
+        with patch.object(layout, "exchange", fail_on_rollback):
             with self.assertRaisesRegex(RuntimeError, "Rollback could not be confirmed"):
                 offline.update(layout, self.new, verify)
         backup, = layout.APP.parent.glob(".k4-ft8-update-*")

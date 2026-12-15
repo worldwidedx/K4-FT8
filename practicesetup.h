@@ -4,6 +4,7 @@
 #include "passwordpage.h"
 #include "practicesettings.h"
 #include "stockpage.h"
+#include "updatepage.h"
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEvent>
 #include <QtCore/QTimer>
@@ -78,6 +79,10 @@ public:
         buildCalibration();
         pages->addWidget(new Ft8LogbookPage(pages));
         pages->addWidget(new Ft8PasswordPage(pages));
+        updater = new Ft8UpdatePage(pages);
+        pages->addWidget(updater);
+        updater->onCancel = [this] { select(0); };
+        updater->onBusyChanged = [this] { updateNavigation(); };
         stock = new Ft8StockPage(pages);
         pages->addWidget(stock);
         stock->onCancel = [this] { select(0); };
@@ -85,9 +90,9 @@ public:
         group = new QButtonGroup(this);
         group->setExclusive(true);
         const QStringList labels{"Station Setup","TX Sequencing","TX Audio Calibration","Logbook","Remote Password",
-                                 "Uninstall FT8/FT4"};
+                                 "Check USB for Update","Uninstall FT8/FT4"};
         const QStringList ids{"k4SetupStation","k4SetupSequence","k4SetupCalibration","k4SetupLogbook","k4SetupPassword",
-                              "k4SetupStock"};
+                              "k4SetupUpdate","k4SetupStock"};
         for (int i=0; i<labels.size(); ++i) {
             auto *key = button(labels.at(i),ids.at(i),this);
             key->setFixedWidth(238);
@@ -111,7 +116,8 @@ public:
     void setLive(bool enabled)
     {
         live=enabled;
-        modeLabel->setText(pages->currentWidget()==stock ? "UNINSTALL" : live ? "LIVE RF" : "PRACTICE");
+        modeLabel->setText(pages->currentWidget()==updater ? "USB UPDATE" :
+                           pages->currentWidget()==stock ? "UNINSTALL" : live ? "LIVE RF" : "PRACTICE");
         setCalibrationType(true);
     }
     void liveStatus(bool available, bool measuring, Ft8CalibrationState state,
@@ -151,7 +157,7 @@ protected:
 private:
     void updateNavigation()
     {
-        const bool canNavigate=!liveMeasuring && !stock->busy();
+        const bool canNavigate=!liveMeasuring && !stock->busy() && !updater->busy();
         back->setEnabled(canNavigate);
         for (auto *tab : group->buttons()) tab->setEnabled(canNavigate);
         measurementChoice->setEnabled(canNavigate);
@@ -186,7 +192,7 @@ private:
 
     void select(int index)
     {
-        if (stock->busy() || (liveMeasuring && index!=2)) return;
+        if (stock->busy() || updater->busy() || (liveMeasuring && index!=2)) return;
         // A tab change discards an unfinished calibration. Previously saved
         // bands stay in the JSON file until a full simulated run succeeds.
         runningBand.clear();
@@ -194,7 +200,8 @@ private:
         QString error;
         initial = Ft8PracticeSettings::load(&error);
         pages->setCurrentIndex(index);
-        modeLabel->setText(pages->currentWidget()==stock ? "UNINSTALL" : index==3 ? "LIVE LOG" :
+        modeLabel->setText(pages->currentWidget()==updater ? "USB UPDATE" :
+                           pages->currentWidget()==stock ? "UNINSTALL" : index==3 ? "LIVE LOG" :
                            index==2 && useTest ? "K4 TEST" : live ? "LIVE RF" : "PRACTICE");
         group->button(index)->setChecked(true);
         if (index==0) {
@@ -222,7 +229,7 @@ private:
 
     void dismiss()
     {
-        if (liveMeasuring || stock->busy()) return;
+        if (liveMeasuring || stock->busy() || updater->busy()) return;
         hide();
         if (closeSetup) closeSetup();
     }
@@ -564,6 +571,7 @@ private:
     std::function<void()> closeSetup;
     Ft8PracticeSettings initial;
     QStackedWidget *pages;
+    Ft8UpdatePage *updater;
     Ft8StockPage *stock;
     QButtonGroup *group;
     QLineEdit *callEdit, *gridEdit, *activeInput = nullptr;

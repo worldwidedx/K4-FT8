@@ -1,6 +1,4 @@
 """Install only on the selected, inactive K4 root from SystemRescue."""
-import contextlib
-import ctypes
 import os
 from pathlib import Path
 import shutil
@@ -19,47 +17,21 @@ STAGE = Path("/run/k4-ft8-installer")
 BUILDS = (
     "79b725df7f70f9499cf653c9b61841da6e261c81e208adefc855008398f86492",  # 0.1.0
     "7abf89045590580f7901e309b3ed62480fd7ac64e1c22a9113887d61fd06ad01",  # 0.1.1 / 0.1.2
+    "f61c3233ae50973dc7a2c1a520babc2207a989b1cac35dc0335ea31852376cd0",  # Pre-release offline clock fix
+    "8a2da2b6f987a61da3acd93777f82a59b6b18341723eb17fc46d996fc374dc47",  # 0.1.3
 )
+LEGACY = BUILDS[:3]
 
 
-def exchange(left, right):
-    """Atomically exchange two nonempty directories on the offline Linux disk."""
-    libc = ctypes.CDLL(None, use_errno=True)
-    rename = getattr(libc, "renameat2", None)
-    if rename is None:
-        raise RuntimeError("This system cannot safely exchange program directories.")
-    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
-    rename.restype = ctypes.c_int
-    at_fdcwd, rename_exchange = -100, 2
-    if rename(at_fdcwd, os.fsencode(left), at_fdcwd, os.fsencode(right), rename_exchange):
-        error = ctypes.get_errno()
-        raise OSError(error, "Cannot exchange program directories: " + os.strerror(error))
-
-
-def sync_dir(path):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def stage_program(model, stage, payload, manifest):
-    # Match the fresh install's permissions. mkdtemp alone excludes k4user.
-    stage.chmod(0o755)
-    with contextlib.ExitStack() as undo:
-        for folder in (stage / "plugins", stage / "plugins/generic"):
-            model.make_dir(folder, undo)
-        for name in sorted(model.FILES):
-            mode = 0o755 if name.startswith("k4-ft8-") else 0o644
-            model.put(stage / name, payload[name], undo, mode)
-        model.put(stage / model.MARK, manifest, undo)
-        model.checked_text(stage / model.MARK, manifest)
-        actual = model.manifest({k: (stage / k).read_bytes() for k in model.FILES})
-        model.require(actual == manifest, "Staged program verification failed.")
-        for directory in (stage / "plugins/generic", stage / "plugins", stage, stage.parent):
-            sync_dir(directory)
-        undo.pop_all()
+def legacy_install(model):
+    """Only known programs from before the USB updater may omit updates.py."""
+    if model.exists(model.APP / "updates.py"):
+        return False
+    mark = model.APP / model.MARK
+    model.parent(mark)
+    model.trusted(mark)
+    model.require(model.sha(mark.read_bytes()) in LEGACY, "Unrecognized legacy installation.")
+    return True
 
 
 def update(model, payload, verify_boot):
@@ -69,14 +41,14 @@ def update(model, payload, verify_boot):
     app = model.APP
     model.require(not os.path.ismount(app), "Unexpected mount at the program directory.")
 
-    def verify():
-        model.check_install()
+    def verify(legacy=False):
+        model.check_install(legacy=legacy)
         verify_boot()
         model.require(model.exists(model.DATA) and model.exists(model.PANEL / "uninstall.pending"),
                       "Incomplete FT8/FT4 data directories. Update stopped.")
         return model.state(identity.pw_uid)  # Metadata only, including any SQLite sidecars.
 
-    before = verify()
+    before = verify(legacy_install(model))
     current = (app / model.MARK).read_bytes()
     desired = model.manifest(payload)
     if current == desired.encode("ascii"):
@@ -89,23 +61,23 @@ def update(model, payload, verify_boot):
     stage = Path(tempfile.mkdtemp(prefix=".k4-ft8-update-", dir=str(app.parent)))
     cleanup = True
     try:
-        stage_program(model, stage, payload, desired)
+        model.stage_program(stage, payload, desired)
         # Never let an interruption remove the only backup. After exchange the
         # old directory stays at 'stage' until the new installation checks out.
         cleanup = False
         try:
-            exchange(app, stage)
+            model.exchange(app, stage)
         except (OSError, RuntimeError):
             cleanup = True
             raise
         try:
-            sync_dir(app.parent)
+            model.sync_dir(app.parent)
             model.checked_text(app / model.MARK, desired)
             model.require(verify() == before, "FT8/FT4 data changed during update.")
         except BaseException:
             try:
-                exchange(app, stage)
-                sync_dir(app.parent)
+                model.exchange(app, stage)
+                model.sync_dir(app.parent)
             except BaseException as error:
                 raise RuntimeError("Rollback could not be confirmed. Keep both directories "
                                    "for recovery: " + str(app) + " and " + str(stage)) from error
@@ -116,7 +88,7 @@ def update(model, payload, verify_boot):
     finally:
         if cleanup:
             shutil.rmtree(stage)
-            sync_dir(app.parent)
+            model.sync_dir(app.parent)
     print("Updated FT8/FT4. Logbook, saved login, settings and per-band calibration preserved.")
 
 
@@ -211,8 +183,9 @@ def main():
         elif model.exists(model.APP):
             identity = account.lookup_account()
             model.require(identity is not None, "Missing restricted account.")
-            model.check_install()
-            model.erase(identity.pw_uid, model.state(identity.pw_uid), not model.shared())
+            legacy = legacy_install(model)
+            model.check_install(legacy=legacy)
+            model.erase(identity.pw_uid, model.state(identity.pw_uid), not model.shared(), legacy=legacy)
             print("FT8/FT4 removed. The shared k4user account was preserved.")
         elif model.host() and not model.shared() and not model.exists(model.REG):
             model.erase_row()

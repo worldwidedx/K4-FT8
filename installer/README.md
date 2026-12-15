@@ -14,6 +14,25 @@ The [operator instructions](K4-FT8/README.txt) are included in the [SystemRescue
 
 ## Updating an installed radio
 
+### From FT8/FT4 Setup
+
+The root-only Setup socket also handles front USB updates. It mounts a
+single front-port FAT volume read-only in a private mount namespace and
+reads only `K4-FT8-Install.zip` (up to 8 MiB). The installed verifier
+authenticates the signed version and ZIP with Ed25519 before parsing
+the archive. It checks a fixed file inventory, the installed layout
+and shared Fn host. No installer script from the USB drive runs.
+
+The operator confirms a newer version on the same connection. Setup
+checks the drive identity, package bytes, installed app and idle state
+again. A transient service verifies the signed copy held in RAM, swaps
+the app directories, restarts the app services and both displays, and
+checks which plug-in each display loaded. It attempts to restore the
+prior directory if those checks fail. Keep the SystemRescue drive for
+recovery after a power interruption or a failed display restart.
+
+### From SystemRescue
+
 Run the same launcher for a first install and an update. It checks for an
 installation on the read-only mount, asks for `INSTALL` or `UPDATE` plus the
 partition path, then checks again before continuing. An update requires
@@ -40,7 +59,9 @@ downgrades and modified installations stop for inspection.
 Follow the [build instructions](../BUILDING.md) to rebuild and test the package.
 The [builder](build.py) packages four x86-64 ELF files, scripts and station
 data. It checks Python 3.8 syntax, tests the ZIP and writes a companion
-SHA-256 file. The checksum detects corruption. The ZIP is unsigned.
+SHA-256 file. The checksum detects corruption. Official release ZIPs
+also carry an Ed25519 signature for the front USB updater. For boot
+installations verify the downloaded ZIP checksum before extraction.
 
 The [installer tests](tests/) use simulated disks, mock accounts and local
 sockets. The checks cover partition selection, confirmation, cancellation,

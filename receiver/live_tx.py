@@ -508,14 +508,19 @@ PANEL_STOP_REASONS = {
 
 
 async def clock_synced():
-    p = await asyncio.create_subprocess_exec("timedatectl", "show", "-p", "NTPSynchronized", "--value",
-                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    """Read local sync status for an advisory. An offline clock can still be accurate."""
+    p = None
     try:
-        out, _ = await asyncio.wait_for(p.communicate(), 1.5)
-        require(p.returncode == 0 and out.strip() == b"yes", "Synchronize the K4 UTC clock before live TX")
+        p = await asyncio.create_subprocess_exec("timedatectl", "show", "-p", "NTPSynchronized", "--value",
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(p.communicate(), .5)
+        return p.returncode == 0 and out.strip() == b"yes"
+    except (OSError, asyncio.TimeoutError):
+        return False
     finally:
-        if p.returncode is None:
-            p.kill()
+        if p is not None and p.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                p.kill()
             await p.wait()
 
 
@@ -1029,13 +1034,14 @@ class Operation:
             save_cal(self.root, self.band, self.inputs, gain)
             return "calibrated", "Measured calibration saved for " + self.band
         identity = station(self.root, self.request)
-        await clock_synced()
+        utc_synced = await clock_synced()
         await self.state_check(False, False)
+        self.guard()
         measured_gain = calibrated(self.root, self.band, self.inputs)
         require(measured_gain is not None, "Run TX Audio Calibration for this band and audio setup")
         gain = measured_gain
         self.stage = "Waiting for a station or reply"
-        self.emit("armed", "Live TX enabled")
+        self.emit("armed", "Live TX enabled", utc_synced=utc_synced)
         while True:
             if self.halting_exchange:
                 self.stage = "Confirm receive after exchange Halt"
@@ -1124,7 +1130,7 @@ class Operation:
         require(len(fields) == 3 and fields[1] == identity[0], self.mode + " message must identify your saved callsign")
         self.emit("queued", "Preparing " + self.mode + " transmission", utc=utc, message=message)
         await self.audio.prepare()
-        await clock_synced()
+        # guard() and verify_slot() still reject clock jumps and expired slots.
         slot = utc - self.anchor
         offset = FT4_OFFSET if self.mode == "FT4" else AUDIO_OFFSET
         await self.wait(slot + offset - .60, False, True)

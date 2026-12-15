@@ -46,6 +46,24 @@ and writes the USB ZIP and checksum under `dist/`. The ZIP includes
 license notices outside the radio payload. A change to the instructions
 or notices can change the ZIP checksum without changing the installed files.
 
+### Signing front USB updates
+
+The default build produces an unsigned SystemRescue package. For a
+release, set `VERSION` in `installer/runtime/updates.py`, build the app,
+register the resulting manifest as described below and run the packager
+with OpenSSL 3 and the release signing key outside the source tree.
+
+```sh
+python3 -B installer/build.py --sign-key /path/to/release-ed25519.pem
+```
+
+Only the public key belongs in `updates.py`. The builder signs the ZIP
+and version using a fixed-size ZIP comment, then runs the device verifier
+before replacing the distribution. Repacking the ZIP invalidates its
+signature. A fork needs its own key pair and an initial SystemRescue
+install that trusts its public key. Keep a secure backup of the private
+key for future releases. No private key is required to run the tests.
+
 For a new app release with the same installation layout and compatible
 data formats, append the SHA-256 of its generated `managed.sha256` to
 `BUILDS` in `installer/K4-FT8/offline.py` and rebuild the ZIP. The entries
@@ -58,6 +76,17 @@ For a native Qt 5 development build of just the plug-ins, use
 to `build/plugins/generic/`. They are only suitable for a compatible host.
 
 ## Offline tests
+
+For the touchscreen test on a native Qt 5.14 or 5.15 development system,
+use the offscreen platform. The test simulates the Setup service at the
+K4 screen resolution, including a missing drive, confirmation and restart.
+
+```sh
+export QT_QPA_PLATFORM=offscreen
+cmake -S . -B build -DK4_BUILD_TESTS=ON
+cmake --build build --target updatepage_test
+(cd build && ctest -R updatepage --output-on-failure)
+```
 
 Run these as an unprivileged Linux user with Python 3.11 or later.
 They use temporary storage, simulated radios and local test sockets.

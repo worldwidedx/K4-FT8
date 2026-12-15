@@ -2,11 +2,15 @@
 
 **Operate FT8 and FT4 directly from your Elecraft K4 touchscreen.** Open **Fn → FT8/FT4** to see the waterfall, decode signals, answer a CQ and log contacts. Once installed, the app runs on the K4’s internal processor. You can operate with the touchscreen or a mouse, without a separate computer or USB audio cable.
 
-**[Download v0.1.2-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.2-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.2-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.2-beta)
+**[Download v0.1.3-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.3-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.3-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.3-beta)
+
+**New in v0.1.3-beta** — You can use **TX Enable** in FT8 and FT4 even when the K4 can’t confirm network time synchronization. We tested the clock fix on an offline Elecraft K4 with the Ethernet cable unplugged and confirmed that **TX Enable** stayed on in **Live RF**.
+
+This release also adds **Check USB for Update** to Setup. [Install this version once from the boot drive](#updating-an-existing-installation) and you can apply future compatible app updates from the front USB port.
 
 > **No Elecraft code is patched or replaced. No firmware is flashed.** The download contains no Elecraft firmware or programs. K4-FT8 is an independent, removable add-on. It writes its own files to the K4’s internal Linux disk and adds startup settings so the original display program loads a Qt plug-in. The plug-in adds a second Fn row and keeps all seven original buttons available.
 
-This is a **public beta**. The plug-in runs inside the display program, so a firmware change can affect the display or radio controls. Keep the installer USB for recovery. The original installation, removal, reinstallation and split Practice panel were tested on a K4. The new update process was tested on simulated installations of both previous betas. Compatibility across all K4 hardware and firmware releases is unverified.
+This is a **public beta**. The plug-in runs inside the display program, so a firmware change can affect the display or radio controls. Keep the installer USB for recovery. The original installation, removal, reinstallation and split Practice panel were tested on a K4. We tested in-place updates on simulated installations of all three earlier betas. Compatibility across all K4 hardware and firmware releases is unverified.
 
 ## What you can do
 
@@ -39,12 +43,20 @@ Watch incoming decodes on the left and the TX exchange on the right. The orange 
 
 ## Updating an existing installation
 
-**Keep the app installed.** The v0.1.2-beta installer preserves your FT8/FT4 log and export history, saved app login, callsign, grid, sequencing, selected mode, per-band calibrations and downloaded ALLCALL data. It leaves the shared Fn row and other apps in place.
+**Keep the app installed.** Both update methods preserve your FT8/FT4 log and export history, saved app login, callsign, grid, sequencing, selected mode, per-band calibrations and downloaded ALLCALL data. They leave the shared Fn row and other apps in place. For a backup, use **Setup → Logbook → Export All** on a separate drive.
 
-- **From v0.1.0-beta** the update adds the split Practice panel.
-- **From v0.1.1-beta** the radio already has the current app. Refresh the installer on your USB drive for future use. Running it on the radio now just verifies the installation.
+### If Setup already has Check USB for Update
 
-For a backup, use **Setup → Logbook → Export All** on a separate drive. Extract the new installer ZIP to the root of your SystemRescue USB, replacing the files in **K4-FT8**. Follow [the installation steps](#installation) and expect **UPDATE** when you confirm the disk. If you see **INSTALL** instead, cancel and check the disk selection.
+1. Copy **K4-FT8-Install.zip** to the top level of a single-volume FAT32 flash drive. **Leave the ZIP intact** and keep the exact filename. You don’t need a bootable drive.
+2. With the K4 in receive and TX disabled on both displays, insert the drive in the **front USB port**. Tap **Fn**, hold **FT8/FT4**, then tap **Check USB for Update**.
+3. If a newer compatible package is available, review the installed and available versions. Choose **Install Update** or **Cancel**. Keep the drive connected and the K4 powered on while the displays restart.
+4. Reopen **Check USB for Update** to confirm the installed version. The same ZIP should now report that it’s already installed.
+
+The K4 checks the digital signature offline. A damaged, unsigned or older ZIP won’t install. If the update requires a change to the installation layout or the shared Fn host, use the boot drive.
+
+### If you’re on v0.1.0-beta through v0.1.2-beta
+
+These releases need one more boot-drive update to add the new Setup button and the offline clock fix. Extract the new installer ZIP to the root of your SystemRescue USB, replacing the files in **K4-FT8**. Follow [the installation steps](#installation) and expect **UPDATE** when you confirm the disk. If you see **INSTALL** instead, cancel and check the disk selection.
 
 The installer verifies the current app before replacing it and restores the previous program if the new installation fails verification. If it stops, save the console output. **Do not uninstall to retry.** Uninstall deletes the app’s private data.
 
@@ -89,7 +101,7 @@ After an update you can skip the first two steps if your saved login and station
 1. In **Fn**, **press and hold FT8/FT4** to open Setup without retuning. Choose **Remote Password**, enter the existing K4 globe password and tap **Save Password**. This saves a separate app login on the radio. It leaves the globe password unchanged.
 2. Open **Station Setup**, enter your callsign and grid, and tap **Save**. Review **TX Sequencing**.
 3. Return to **Fn** and **tap FT8/FT4**. On a supported band the app selects **DATA A** and tunes the main receiver to a digital calling frequency. Check the selected mode and band. **Back** leaves the radio at the selected frequency and mode.
-4. Leave **TX Enable** off. Check for a moving waterfall, synchronized UTC and decoded signals on an active band.
+4. Leave **TX Enable** off. Check for a moving waterfall, accurate UTC and decoded signals on an active band.
 
 ### Callsign and location data
 
@@ -102,6 +114,8 @@ The installer also includes two WSJT-X data files for the receive list. `cty.dat
 The app opens with transmission disabled. The **Live RF** selector and **TX Enable** are separate controls. Choose **Practice** to try sequencing without transmitting. Tap a station to follow it. Hold its row or double-click to prepare a reply. Tap the waterfall for RX, or hold it or right-click to position the TX marker.
 
 Before using **Live RF**, verify the band, frequency, station settings, power and clock. In **Setup → TX Audio Calibration**, run **Calibrate in K4 TEST** and check that the band shows a saved measurement. **TEST calibration can switch an external amplifier relay.** A practice calibration is simulated.
+
+**Operating offline?** If you see “UTC sync unconfirmed. Check the K4 clock.” when you tap **TX Enable**, compare the K4 clock with a reliable UTC source. The reminder clears on its own. Accurate timing still matters for decoding and transmitting. If the clock jumps while TX is enabled, the app stops transmission and you’ll need to check the time and enable TX again.
 
 With live transmission enabled, selecting a reply can start it immediately. **Halt** stops the current attempt and leaves TX enabled. **Hide** leaves sequencing active. Use the header control to return to **Receive Only** when finished.
 
@@ -125,4 +139,4 @@ This disables **all** custom Fn buttons across reboots. Use the same command wit
 
 [Build and test instructions](BUILDING.md) · [Installer details](installer/README.md) · [Shared Fn row](FN-ROW.md) · [Third-party notices and licenses](LICENSES/NOTICE.md)
 
-K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.2-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.
+K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.3-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.

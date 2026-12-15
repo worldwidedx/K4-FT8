@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live_tx as tx
@@ -170,6 +170,27 @@ class Clock:
         return time.monotonic()
 
 
+class TestClockStatus(unittest.IsolatedAsyncioTestCase):
+    async def test_only_read_local_status(self):
+        for code, output, expected in ((0, b"yes\n", True), (0, b"no\n", False),
+                                       (1, b"yes\n", False), (0, b"", False)):
+            process = Mock(returncode=code, communicate=AsyncMock(return_value=(output, None)))
+            with self.subTest(code=code, output=output), patch.object(
+                    asyncio, "create_subprocess_exec", return_value=process) as start:
+                self.assertIs(await tx.clock_synced(), expected)
+                start.assert_awaited_once_with("timedatectl", "show", "-p", "NTPSynchronized", "--value",
+                                               stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+
+    async def test_unavailable_or_stalled_sync_service(self):
+        with patch.object(asyncio, "create_subprocess_exec", side_effect=FileNotFoundError):
+            self.assertFalse(await tx.clock_synced())
+        process = Mock(returncode=None, communicate=asyncio.Event().wait, wait=AsyncMock())
+        with patch.object(asyncio, "create_subprocess_exec", return_value=process):
+            self.assertFalse(await asyncio.wait_for(tx.clock_synced(), 2))
+        process.kill.assert_called_once()
+        process.wait.assert_awaited_once()
+
+
 class TestTransmit(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -182,7 +203,7 @@ class TestTransmit(unittest.IsolatedAsyncioTestCase):
                       dict(schemaVersion=1, station=dict(call="K2XYZ", grid="EM10AA"),
                            practiceCalibrations={"20m":dict(kind="simulated", driveDb=-21)}))
         async def synced():
-            return None
+            return True
         async def waveform(root, hz, message, mode):
             return [1200] * (tx.FT4_SAMPLES if mode=="FT4" else tx.SAMPLES)
         self.stack = contextlib.ExitStack()
@@ -231,6 +252,25 @@ class TestTransmit(unittest.IsolatedAsyncioTestCase):
     async def queue(self):
         await self.command("send", utc=self.slot, hz=1500, message="CQ K2XYZ EM10")
         await self.wait("queued")
+
+    async def test_offline_clock_is_advisory_once_per_arm(self):
+        with patch.object(tx, "clock_synced", return_value=False) as check:
+            await self.arm(elapsed=9.5)
+            self.assertIs((await self.wait("armed"))["utc_synced"], False)
+            self.assertEqual(self.radio.frames, 0)
+            await self.queue()
+            await self.wait("sent", 6)
+            check.assert_awaited_once_with()
+        self.assertEqual(self.radio.values["TQ"], "0")
+        self.assertIsNotNone(self.server.owner)
+
+    async def test_ft4_no_sync_status_still_sends(self):
+        with patch.object(tx, "clock_synced", return_value=False) as check:
+            burst = await self.late_burst(ft4=True)
+            await self.command("send", **burst)
+            self.assertEqual((await self.wait("sent"))["utc"], burst["utc"])
+            check.assert_awaited_once_with()
+        self.assertEqual(self.radio.values["TQ"], "0")
 
     async def test_ft4_half_slot_and_timing(self):
         self.entered.update(dial_hz=14080000, mode="FT4", operation_id=42)
@@ -997,10 +1037,11 @@ class TestTransmit(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.radio.values["TQ"], "0")
 
     async def test_clock_jump(self):
-        await self.arm()
+        with patch.object(tx, "clock_synced", return_value=False):
+            await self.arm()
         await self.queue()
         self.clock.offset += .7
-        await self.wait("error")
+        self.assertIn("K4 UTC clock changed", (await self.wait("error"))["text"])
         self.assertFalse(any("TX;" in cmd for cmd, ts in self.radio.commands))
 
     async def test_link_loss_and_tm_timeout(self):

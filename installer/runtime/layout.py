@@ -1,5 +1,6 @@
 """Managed paths shared by the offline installer and the installed uninstall service."""
 import contextlib
+import ctypes
 import hashlib
 import os
 from pathlib import Path
@@ -25,7 +26,7 @@ FILES = {
     PLUG, "k4-ft8-encode", "k4-ft8-decode", "live_tx.py", "stream.py", "trial.py", "credentials.py",
     "logbook.py", "shared_audio.py", "stationdata.py", "stationupdates.py", "locations.py",
     "ALLCALL7.TXT", "grid.dat", "cty.dat", "usb_bridge.py", "usb_export.py", "uninstall.py",
-    "admin.py", "layout.py",
+    "admin.py", "layout.py", "updates.py",
 }
 STATE = {"remote-auth", "logbook.sqlite", "logbook.sqlite-shm", "logbook.sqlite-journal",
          "logbook.sqlite-wal", "ALLCALL7.current.txt", "live-calibrations.json", "digital-mode.json"}
@@ -165,14 +166,55 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def manifest(payload):
-    return "".join(sha(payload[k]) + "  " + k + "\n" for k in sorted(FILES))
+def manifest(payload, legacy=False):
+    files = FILES - {"updates.py"} if legacy else FILES
+    return "".join(sha(payload[k]) + "  " + k + "\n" for k in sorted(files))
 
 
 def checked_text(path, expected):
     parent(path)
     trusted(path)
     require(path.read_bytes() == expected.encode("ascii"), "Unexpected contents: " + str(path))
+
+
+def exchange(left, right):
+    """Atomically exchange two nonempty directories on the same Linux disk."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, "renameat2", None)
+    if rename is None:
+        raise RuntimeError("This system cannot safely exchange program directories.")
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    at_fdcwd, rename_exchange = -100, 2
+    if rename(at_fdcwd, os.fsencode(left), at_fdcwd, os.fsencode(right), rename_exchange):
+        error = ctypes.get_errno()
+        raise OSError(error, "Cannot exchange program directories: " + os.strerror(error))
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def stage_program(stage, payload, expected):
+    # Match the fresh install's permissions. mkdtemp alone excludes k4user.
+    stage.chmod(0o755)
+    with contextlib.ExitStack() as undo:
+        for folder in (stage / "plugins", stage / "plugins/generic"):
+            make_dir(folder, undo)
+        for name in sorted(FILES):
+            mode = 0o755 if name.startswith("k4-ft8-") else 0o644
+            put(stage / name, payload[name], undo, mode)
+        put(stage / MARK, expected, undo)
+        checked_text(stage / MARK, expected)
+        actual = manifest({k: (stage / k).read_bytes() for k in FILES})
+        require(actual == expected, "Staged program verification failed.")
+        for directory in (stage / "plugins/generic", stage / "plugins", stage, stage.parent):
+            sync_dir(directory)
+        undo.pop_all()
 
 
 def host():
@@ -203,17 +245,18 @@ def check_row_only():
     check_names(ROW / "plugins/generic", {Path(HOST).name})
 
 
-def check_install(detached=False):
+def check_install(detached=False, legacy=False):
+    files = FILES - {"updates.py"} if legacy else FILES
     trusted(APP, True)
     parent(APP)
     trusted(APP / "plugins", True)
     trusted(APP / "plugins/generic", True)
-    check_names(APP, {p.split("/")[0] for p in FILES} | {MARK})
+    check_names(APP, {p.split("/")[0] for p in files} | {MARK})
     check_names(APP / "plugins", {"generic"})
     check_names(APP / "plugins/generic", {Path(PLUG).name})
-    for name in FILES:
+    for name in files:
         trusted(APP / name)
-    checked_text(APP / MARK, manifest({k:(APP / k).read_bytes() for k in FILES}))
+    checked_text(APP / MARK, manifest({k:(APP / k).read_bytes() for k in files}, legacy))
     for p, value in CONFIG.items():
         if not detached or p != DROP:
             checked_text(p, value)
@@ -365,8 +408,8 @@ def erase_row(detached=False):
         p.rmdir()
 
 
-def erase(uid, snapshot, remove_row, detached=False):
-    check_install(detached)
+def erase(uid, snapshot, remove_row, detached=False, legacy=False):
+    check_install(detached, legacy)
     if remove_row:
         check_row_only()
     if not detached:
@@ -379,7 +422,8 @@ def erase(uid, snapshot, remove_row, detached=False):
             p.unlink()
     if remove_row:
         erase_row(detached)
-    for name in sorted(FILES | {MARK}):
+    files = FILES - {"updates.py"} if legacy else FILES
+    for name in sorted(files | {MARK}):
         (APP / name).unlink()
     for p in (APP / "plugins/generic", APP / "plugins", APP):
         p.rmdir()

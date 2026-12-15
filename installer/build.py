@@ -1,13 +1,16 @@
 """Create a reproducible, data-free SystemRescue overlay on the build PC."""
+import argparse
 import ast
 import gzip
 import hashlib
 import io
 from pathlib import Path
+import subprocess
 import tarfile
+import tempfile
 import zipfile
 
-from runtime import layout
+from runtime import layout, updates
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parent
@@ -35,7 +38,7 @@ def payload():
         for name in sorted(layout.FILES | {"libk4fnrow.so"}):
             if name.endswith(".so") or name == "trial.py":
                 path = SRC / Path(name).name
-            elif name in ("admin.py", "layout.py", "usb_bridge.py"):
+            elif name in ("admin.py", "layout.py", "updates.py", "usb_bridge.py"):
                 path = HERE / "runtime" / name
             else:
                 path = SRC / "receiver" / name
@@ -50,7 +53,24 @@ def payload():
     return gzip.compress(out.getvalue(), mtime=0)
 
 
-def build():
+def sign(archive, key):
+    """Sign offline with OpenSSL 3. The private key never enters the package."""
+    body = updates.prepare(archive)
+    # One-shot Ed25519 signing requires a seekable input with a known length.
+    with tempfile.TemporaryDirectory() as temp:
+        message = Path(temp) / "message"
+        message.write_bytes(updates.DOMAIN + body)
+        signature = subprocess.check_output(["openssl", "pkeyutl", "-sign", "-rawin",
+                                             "-inkey", str(key), "-in", str(message)])
+    signed = body + signature.hex().encode("ascii")
+    # Test the real device verifier and its pinned key before replacing dist.
+    version, _ = updates.verify(signed, current="v0.0.0-beta")
+    if version != updates.VERSION:
+        raise RuntimeError("Wrong release version.")
+    return signed
+
+
+def build(sign_key=None):
     names = ("Install-K4-FT8", "install.sh", "account.py", "offline.py", "target_partitions.py", "README.txt")
     files = {name: content(MEDIA / name) for name in names}
     files["payload.tar.gz"] = payload()
@@ -60,20 +80,27 @@ def build():
                  "BSD-3-Clause-KISS-FFT.txt", "cty.dat_copyright.txt"):
         files["LICENSES/" + name] = (SRC / "LICENSES" / name).read_bytes()
     files["SHA256SUMS"] = "".join(layout.sha(files[n])+"  "+n+"\n" for n in sorted(files)).encode("ascii")
-    DIST.mkdir(exist_ok=True)
-    with zipfile.ZipFile(ZIP, "w") as package:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as package:
         for name, data in files.items():
             info = zipfile.ZipInfo("K4-FT8/" + name)
             info.create_system = 3
             info.external_attr = (0o100755 if name in names[:2] else 0o100644) << 16
             package.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
-    with zipfile.ZipFile(ZIP) as package:
+    archive = buffer.getvalue()
+    if sign_key is not None:
+        archive = sign(archive, sign_key)
+    with zipfile.ZipFile(io.BytesIO(archive)) as package:
         assert package.testzip() is None
         assert all(package.read("K4-FT8/" + n) == data for n, data in files.items())
+    DIST.mkdir(exist_ok=True)
+    ZIP.write_bytes(archive)
     digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
     ZIP.with_suffix(".zip.sha256").write_bytes((digest + "  " + ZIP.name + "\n").encode())
     print(ZIP, ZIP.stat().st_size, digest)
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sign-key", type=Path, help="Ed25519 PEM key for a front USB release (OpenSSL 3)")
+    build(parser.parse_args().sign_key)

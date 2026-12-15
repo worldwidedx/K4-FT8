@@ -1740,6 +1740,8 @@ private:
                 mode->setText("Transmit Enabled"); mode->setStyleSheet("color:#ffb16b;");
                 selectTx(txAudioHz);
                 checkEnabledSettings();
+                if (liveArmed && !event.value("utc_synced").toBool(true))
+                    notice("UTC sync unconfirmed. Check the K4 clock.");
                 if (liveExchange->hasReplyPreview() && followedCall!=liveExchange->contact())
                     liveExchange->close();
                 if (liveArmed && live && isVisible() && !tuning() && !setup->isVisible() &&

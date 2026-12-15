@@ -1,14 +1,29 @@
-K4 FT8/FT4 | SystemRescue USB installer
+K4 FT8/FT4 | USB installer and app update
 
 Independent beta for the Elecraft K4. No firmware is flashed and no
 Elecraft executable is modified or replaced. The installer writes to
 the internal Linux disk and adds startup settings that load a plug-in
 into the stock display. Keep this USB drive for display recovery.
 
-Full instructions and corresponding source for v0.1.2-beta
-https://github.com/worldwidedx/K4-FT8/tree/v0.1.2-beta
+Full instructions and source for v0.1.3-beta
+https://github.com/worldwidedx/K4-FT8/tree/v0.1.3-beta
 See LICENSES/NOTICE.md for third-party credits and licenses.
 
+FRONT USB UPDATES
+
+If Setup already has Check USB for Update, copy K4-FT8-Install.zip to
+the top level of a single-volume FAT32 drive. Leave the ZIP intact.
+With the radio in receive and TX disabled on both displays, insert it
+in the front port, tap Fn, hold FT8/FT4 and tap Check USB for Update.
+Review the versions, then choose Install Update or Cancel. Keep power
+on and leave the drive inserted while both displays restart. Reopen the
+same page to verify the installed version. The K4 checks the signature
+offline and accepts only newer, compatible app releases.
+
+FIRST INSTALL OR BOOT-DRIVE UPDATE
+
+Use this method for a first install, to update v0.1.0-beta through
+v0.1.2-beta or when Setup directs you to use the boot USB installer.
 Extract the K4-FT8 folder to the root of a bootable SystemRescue USB
 stick. If K4-Install is already present, keep both folders side by side.
 The mapper and a K4 Linux login are optional. Use the SystemRescue console.
@@ -16,8 +31,7 @@ The mapper and a K4 Linux login are optional. Use the SystemRescue console.
 UPDATING AN EXISTING INSTALLATION
 
 Run the same command as a first installation. Do not uninstall first.
-From v0.1.0-beta the update adds the split Practice panel. The v0.1.1-beta
-app is already current, so the installer only verifies it. You keep your
+This build updates v0.1.0-beta through v0.1.2-beta in place. You keep your
 internal log and export history, saved app login, callsign, grid, mode,
 sequencing, per-band calibration and downloaded ALLCALL data. An existing
 custom Fn row stays enabled or disabled as you left it.
@@ -40,6 +54,11 @@ INSTALL OR UPDATE
 4. Tap Fn. Hold FT8/FT4 to enter Setup. Check Remote Password, station
    identity and per-band calibration. Tapping FT8/FT4 opens the receiver.
    The installer and boot process never enable TX.
+
+If the K4 cannot confirm UTC synchronization, TX Enable briefly displays
+a reminder to check the clock. You can operate offline. Check UTC against
+a reliable source since clock error can affect both RX and TX. If the clock
+jumps while TX is enabled, check the time and enable TX again.
 
 All K4 firmware releases are eligible. The installer checks for the expected
 x86-64 K4 executables, system tools, disk layout and compatible Fn host.

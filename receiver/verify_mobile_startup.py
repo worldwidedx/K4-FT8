@@ -150,7 +150,7 @@ class TestMobileStartup(unittest.IsolatedAsyncioTestCase):
                         tx.write_json(root / "practice-settings.json", dict(schemaVersion=1, station=identity))
 
                         async def synced():
-                            pass
+                            return True
 
                         async def arm(number):
                             await server.handle(panel, dict(identity, op="arm", dial_hz=14074000,
@@ -160,6 +160,7 @@ class TestMobileStartup(unittest.IsolatedAsyncioTestCase):
                                 await server.handle(panel, {"op": "ping", "operation_id": number})
                                 await asyncio.sleep(.02)
                             self.assertIs(server.owner.radio, original)
+                            self.assertIs(panel.events[-1]["utc_synced"], True)
                             self.assertEqual(len(logins), 1)
 
                         with patch.object(tx, "clock_synced", synced):
