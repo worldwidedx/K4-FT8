@@ -31,6 +31,27 @@ trial.PLUGIN = m.APP / m.PLUG
 SOCKETS = ("k4-ft8-usb.socket", "k4-ft8-uninstall.socket")
 APPS = ("k4-ft8-rx.service", "k4-ft8-tx.service")
 
+# Modules retained in memory by each service. The receiver depends on
+# the controller (Requires/PartOf) and reconnects whenever it restarts.
+CONTROLLER = {"live_tx.py", "stream.py", "shared_audio.py", "credentials.py",
+              "logbook.py", "uninstall.py"}
+RECEIVER = {"stationdata.py", "stationupdates.py", "locations.py", "usb_bridge.py",
+            "ALLCALL7.TXT", "grid.dat", "cty.dat"}
+# The codecs run once per request. Socket helpers start per connection.
+ON_DEMAND = {"k4-ft8-encode", "k4-ft8-decode", "admin.py", "trial.py", "updates.py", "usb_export.py"}
+
+
+def restart_plan(payload):
+    changed = {name for name in m.FILES if (m.APP / name).read_bytes() != payload[name]}
+    m.require(changed <= CONTROLLER | RECEIVER | ON_DEMAND | {m.PLUG}, updates.INCOMPATIBLE)
+    services = APPS if changed & CONTROLLER else APPS[:1] if changed & RECEIVER else ()
+    return services, m.PLUG in changed
+
+
+def restart_label(services, displays):
+    label = "audio" if services == APPS else "rx" if services else ""
+    return "_".join(part for part in (label, "displays" if displays else "") if part) or "none"
+
 
 def control(*args):
     return subprocess.check_output(["/bin/systemctl", *args], text=True, timeout=15).strip()
@@ -111,20 +132,42 @@ def verified_package(data):
     return version, payload
 
 
+def wait_for_update(receipt, expected, previous, deadline):
+    # The independent worker releases the marker after verification or rollback.
+    # This request still has the old updates.VERSION imported. Verify the
+    # installed manifest instead of treating worker startup as success.
+    while m.exists(m.PENDING):
+        m.require(time.monotonic() < deadline,
+                  "Update still pending. Keep power on and check the installed version again.")
+        time.sleep(.15)
+    m.check_install()
+    current = (m.APP / m.MARK).read_bytes()
+    m.require(m.sha(current) != previous, "Update did not finish. The previous version is still installed.")
+    # An unsuccessful rollback can leave new files on disk even if the
+    # services failed. Require the worker's success on this exact request.
+    m.require(receipt.read(7) == b"success" and current == expected,
+              "Could not verify the running app. Check the K4 before using FT8/FT4.")
+
+
 def request_update(conn, f, reply, uid):
+    receipt = None
     try:
+        deadline = time.monotonic() + 170  # Keep within the socket service's 180 s lifetime.
         installed = current_program(uid)
         isolate_mounts()
         with uninstall.lease(m.RUN, exclusive=True):
             insertion, archive = usb_export.read_update()
-        version, _ = verified_package(archive)
+        version, payload = verified_package(archive)
+        services, displays = restart_plan(payload)
         token = secrets.token_hex(24)
-        reply(ok=True, token=token, current=updates.VERSION, version=version)
+        reply(ok=True, token=token, current=updates.VERSION, version=version,
+              restart=restart_label(services, displays))
         conn.settimeout(90)
         raw = f.readline(512)
         if not raw:
             return
         m.require(json.loads(raw) == {"op": "apply_update", "token": token}, "Invalid confirmation.")
+        deadline = min(deadline, time.monotonic() + 90)
         # Never switch to a different drive or package after confirmation.
         with uninstall.lease(m.RUN, exclusive=True):
             m.require(usb_export.read_update() == (insertion, archive),
@@ -134,17 +177,26 @@ def request_update(conn, f, reply, uid):
             # in private RAM. It locks out changes on both displays.
             with contextlib.ExitStack() as undo:
                 m.put(m.PENDING, b"update " + installed.encode("ascii") + b"\n" + archive, undo, 0o600)
+                if not displays:
+                    receipt = m.PENDING.open("rb")
                 idle(uid)
                 subprocess.run(["/usr/bin/systemd-run", "--quiet", "--collect", "--property=Type=exec",
                                 "--unit=k4-ft8-update.service", "/usr/bin/python3", "-I", "-B",
                                 "/opt/k4-ft8/admin.py", "--update"], stdin=subprocess.DEVNULL,
                                timeout=6, check=True)
                 undo.pop_all()
-        reply(ok=True)
+        if displays:
+            reply(ok=True)
+        else:
+            wait_for_update(receipt, m.manifest(payload).encode("ascii"), installed, deadline)
+            reply(ok=True, installed=version)
     except (RuntimeError, uninstall.Unavailable) as error:
         reply(ok=False, current=updates.VERSION, text=str(error)[:155])
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         reply(ok=False, current=updates.VERSION, text="Update unavailable. Check the radio and USB drive.")
+    finally:
+        if receipt is not None:
+            receipt.close()
 
 
 def serve(conn):
@@ -203,15 +255,19 @@ def serve(conn):
             reply(ok=False, text="Could not verify the installed app. Check the K4 and try again.")
 
 
-def stop_app():
-    control("stop", *APPS, *SOCKETS)
-    for unit in APPS + SOCKETS:
+def stop_app(units=APPS + SOCKETS):
+    control("stop", *units)
+    for unit in units:
         m.require(control("show", unit, "-p", "ActiveState", "--value") == "inactive",
                   "FT8/FT4 is still in use.")
 
 
-def start_app(uid):
-    control("start", *SOCKETS, *reversed(APPS))
+def start_app(uid, units):
+    control("start", *reversed(units))
+    check_services(uid)
+
+
+def check_services(uid):
     need = {str(m.RUN / (key + ".sock")) for key in ("receiver", "tx", "log", "auth", "audio")}
     for _ in range(100):
         endpoints = {v[7] for line in Path("/proc/net/unix").read_text().splitlines()
@@ -246,21 +302,23 @@ def replace_program(uid, installed, payload, marker):
     check_update_target(uid)
     previous = (app / m.MARK).read_bytes()
     m.require(m.sha(previous) == installed, "Installed app changed.")
+    services, displays = restart_plan(payload)
     desired = m.manifest(payload)
     stage = Path(tempfile.mkdtemp(prefix=".k4-ft8-update-", dir=str(app.parent)))
     cleanup = True
-    swapped = refresh = False
+    swapped = retained = refresh = False
     try:
         m.stage_program(stage, payload, desired)
         idle(uid)
         m.require(os.path.samestat(m.PENDING.lstat(), marker), "Update confirmation expired.")
         try:
-            stop_app()
+            if services:
+                stop_app(services)
             trial.ensure_receive()
             m.check_install()
             m.checked_text(app / m.MARK, previous.decode("ascii"))
-            # SQLite sidecars can close as services stop. Compare the data
-            # directory while quiescent, without opening any private files.
+            # The maintenance marker blocks writes on both panels and the
+            # logbook service, including when the receiver stays up.
             private = m.state(uid)
             cleanup = False
             try:
@@ -269,24 +327,42 @@ def replace_program(uid, installed, payload, marker):
                 cleanup = True
                 raise
             swapped = True
+            if not displays:
+                # Both plug-in trees are byte-identical. Return the original
+                # directory to its path so the live mappings keep their exact
+                # inode and name in /proc, even after we remove the backup.
+                m.exchange(app / "plugins", stage / "plugins")
+                retained = True
+                m.sync_dir(app)
+                m.sync_dir(stage)
             m.sync_dir(app.parent)
             m.check_install()
             m.checked_text(app / m.MARK, desired)
             m.require(m.state(uid) == private, "Private files changed during the update.")
-            start_app(uid)
-            refresh = True
-            trial.restart_ui(True)
+            if services:
+                start_app(uid, services)
+            else:
+                check_services(uid)
+            if displays:
+                refresh = True
+                trial.restart_ui(True)
             verify_displays(uid)
             cleanup = True
         except BaseException:
             # Never discard the old directory after an unverified rollback.
             if swapped:
-                stop_app()
+                if services:
+                    stop_app(services)
+                if retained:
+                    m.exchange(app / "plugins", stage / "plugins")
+                    m.sync_dir(app)
+                    m.sync_dir(stage)
                 m.exchange(app, stage)
                 m.sync_dir(app.parent)
             m.check_install()
             m.checked_text(app / m.MARK, previous.decode("ascii"))
-            start_app(uid)
+            if services:
+                start_app(uid, services)
             if refresh:
                 trial.restart_ui(True)
             verify_displays(uid)
@@ -301,7 +377,7 @@ def replace_program(uid, installed, payload, marker):
 def apply_update():
     marker = m.trusted(m.PENDING)
     m.require(marker.st_mode & 0o077 == 0, "Invalid update marker.")
-    with m.PENDING.open("rb") as f:
+    with m.PENDING.open("r+b") as f:
         line = f.readline(80)
         m.require(re.fullmatch(rb"update [0-9a-f]{64}\n", line), "Invalid update confirmation.")
         try:
@@ -310,6 +386,11 @@ def apply_update():
             uid = pwd.getpwnam("k4user").pw_uid
             time.sleep(.8)  # Let Setup show the restart message before stopping the app.
             replace_program(uid, line[7:-1].decode("ascii"), payload, marker)
+            # The socket handler holds this inode open across unlink. Only
+            # signal success after services, displays and the manifest verify.
+            f.seek(0)
+            f.write(b"success")
+            f.flush()
         finally:
             if m.exists(m.PENDING) and os.path.samestat(m.PENDING.lstat(), marker):
                 m.PENDING.unlink()

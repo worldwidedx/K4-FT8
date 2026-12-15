@@ -650,6 +650,9 @@ async def serve(decoder, path):
 
 
 def main():
+    if INSTALLED:
+        # An app update can exchange the program directory while we keep running.
+        os.chdir("/")
     root = Path("/run/k4-ft8-test")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--decoder", type=Path, default=root / "k4-ft8-decode")

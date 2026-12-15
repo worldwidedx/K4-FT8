@@ -15,10 +15,12 @@ If Setup already has Check USB for Update, copy K4-FT8-Install.zip to
 the top level of a single-volume FAT32 drive. Leave the ZIP intact.
 With the radio in receive and TX disabled on both displays, insert it
 in the front port, tap Fn, hold FT8/FT4 and tap Check USB for Update.
-Review the versions, then choose Install Update or Cancel. Keep power
-on and leave the drive inserted while both displays restart. Reopen the
-same page to verify the installed version. The K4 checks the signature
-offline and accepts only newer, compatible app releases.
+Review the versions and what will restart, then choose Install Update
+or Cancel. Keep power on and leave the drive inserted until Update
+complete appears or both displays return. Only a display plug-in change
+restarts the displays. The radio stays on. Reopen the same page to check
+the installed version. The K4 checks the signature offline and accepts
+only newer, compatible app releases.
 
 FIRST INSTALL OR BOOT-DRIVE UPDATE
 

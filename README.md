@@ -49,8 +49,10 @@ Watch incoming decodes on the left and the TX exchange on the right. The orange 
 
 1. Copy **K4-FT8-Install.zip** to the top level of a single-volume FAT32 flash drive. **Leave the ZIP intact** and keep the exact filename. You don’t need a bootable drive.
 2. With the K4 in receive and TX disabled on both displays, insert the drive in the **front USB port**. Tap **Fn**, hold **FT8/FT4**, then tap **Check USB for Update**.
-3. If a newer compatible package is available, review the installed and available versions. Choose **Install Update** or **Cancel**. Keep the drive connected and the K4 powered on while the displays restart.
-4. Reopen **Check USB for Update** to confirm the installed version. The same ZIP should now report that it’s already installed.
+3. Review both versions and which parts of the app will restart. Choose **Install Update** or **Cancel**. Leave the drive connected and keep the K4 powered on.
+4. If the displays stay on, wait for **Update complete** before removing the drive. If the display plug-in changed, wait for both displays to return, then reopen **Check USB for Update** to confirm the installed version.
+
+Front USB updates leave the K4 running. New encoder and decoder programs take effect on their next use. Changes to station lookup files restart only the FT8/FT4 receiver. Changes to the shared audio controller restart both the controller and its receiver. The LCD and HDMI displays restart only when their FT8/FT4 plug-in changes.
 
 The K4 checks the digital signature offline. A damaged, unsigned or older ZIP won’t install. If the update requires a change to the installation layout or the shared Fn host, use the boot drive.
 

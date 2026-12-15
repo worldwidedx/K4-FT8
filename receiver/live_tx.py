@@ -1416,6 +1416,9 @@ async def serve(root):
 
 
 if __name__ == "__main__":
+    if INSTALLED:
+        # An app update can exchange the program directory while we keep running.
+        os.chdir("/")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("/run/k4-ft8-test"))
     parser.add_argument("--recover", action="store_true")

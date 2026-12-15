@@ -1,6 +1,7 @@
 """Exercise Setup, confirmation and program swaps on a disposable Linux install."""
 import contextlib
 import json
+import mmap
 from pathlib import Path
 import socket
 import sys
@@ -33,7 +34,7 @@ class FrontUpdate(test_upgrade.Installation):
         self.usb = self.enterContext(patch.object(admin.usb_export, "read_update", return_value=("front", b"zip")))
         self.real_verify = updates.verify
         self.verify = self.enterContext(patch.object(updates, "verify", return_value=("v1.0.0", self.new)))
-        for name in ("idle", "check_panels", "start_app", "stop_app", "verify_displays"):
+        for name in ("idle", "check_panels", "start_app", "stop_app", "check_services", "verify_displays"):
             setattr(self, name, self.enterContext(patch.object(admin, name)))
 
     def request(self, token="a" * 48):
@@ -114,6 +115,7 @@ class FrontUpdate(test_upgrade.Installation):
         self.assert_intact()
 
     def test_service_failure_restores_previous(self):
+        self.new["stream.py"] = b"changed controller and receiver"
         self.assertTrue(self.request()[-1]["ok"])
         self.start_app.side_effect = [RuntimeError("receiver failed"), None]
         with self.assertRaisesRegex(RuntimeError, "receiver failed"):
@@ -124,16 +126,117 @@ class FrontUpdate(test_upgrade.Installation):
         self.assert_intact()
 
     def test_apply(self):
-        self.assertTrue(self.request()[-1]["ok"])
+        ready, result = self.request()
+        self.assertEqual(ready["restart"], "displays")
+        self.assertTrue(result["ok"])
         self.launch.assert_called_once()
         self.assertEqual(layout.PENDING.stat().st_mode & 0o777, 0o600)
         admin.apply_update()
         self.assertEqual(self.verify.call_count, 2)
         self.restart.assert_called_once_with(True)
+        self.stop_app.assert_not_called()
+        self.start_app.assert_not_called()
         self.assertEqual((layout.APP / layout.PLUG).read_bytes(), b"updated program")
         self.assertEqual(layout.state(0), self.before)
         self.assertFalse(layout.PENDING.exists())
         layout.check_install()
+
+    def test_individual_changes_and_combinations(self):
+        # Expected groups are independent of the runtime classification.
+        groups = {
+            "none": ("k4-ft8-encode", "k4-ft8-decode", "admin.py", "trial.py", "updates.py", "usb_export.py"),
+            "rx": ("stationdata.py", "stationupdates.py", "locations.py", "usb_bridge.py",
+                   "ALLCALL7.TXT", "grid.dat", "cty.dat"),
+            "audio": ("live_tx.py", "stream.py", "shared_audio.py", "credentials.py", "logbook.py", "uninstall.py"),
+        }
+        self.assertEqual({n for group in groups.values() for n in group} | {layout.PLUG, "layout.py"}, layout.FILES)
+        for expected, files in groups.items():
+            for name in files:
+                with self.subTest(file=name):
+                    payload = dict(self.old, **{name: b"changed"})
+                    self.assertEqual(admin.restart_label(*admin.restart_plan(payload)), expected)
+                    payload[layout.PLUG] = b"new display"
+                    combined = "displays" if expected == "none" else expected + "_displays"
+                    self.assertEqual(admin.restart_label(*admin.restart_plan(payload)), combined)
+        with self.assertRaisesRegex(RuntimeError, "boot USB"):
+            admin.restart_plan(dict(self.old, **{"layout.py": b"changed"}))
+
+    def run_without_displays(self, changed, expected):
+        self.new.clear()
+        self.new.update(self.old)
+        self.new["updates.py"] = b"version bump"
+        self.new[changed] = b"new code"
+        plugin = layout.APP / layout.PLUG
+        inode = plugin.stat().st_ino
+        # Run the worker on the first poll. The launcher alone must never
+        # trigger a success message or a display restart.
+        def run_worker(delay):
+            if delay == .15:
+                admin.time.sleep.side_effect = None
+                with contextlib.suppress(RuntimeError):
+                    admin.apply_update()
+        admin.time.sleep.side_effect = run_worker
+        with plugin.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+            ready, result = self.request()
+            self.assertEqual(ready["restart"], expected)
+            self.assertEqual(mapped[:], self.old[layout.PLUG])
+            self.assertEqual(inode, plugin.stat().st_ino)
+            maps = Path("/proc/self/maps").read_text().splitlines()
+            self.assertTrue(any(line.endswith(str(plugin)) and int(line.split()[4]) == inode for line in maps))
+        self.restart.assert_not_called()
+        self.assertFalse(layout.PENDING.exists())
+        self.assertEqual(layout.state(0), self.before)
+        layout.check_install()
+        return result
+
+    def test_decoder_is_loaded_per_pass(self):
+        result = self.run_without_displays("k4-ft8-decode", "none")
+        self.assertEqual(result, dict(ok=True, installed="v1.0.0"))
+        self.stop_app.assert_not_called()
+        self.start_app.assert_not_called()
+        self.check_services.assert_called_once_with(0)
+        self.assertEqual((layout.APP / "k4-ft8-decode").read_bytes(), b"new code")
+
+    def test_receiver_only(self):
+        result = self.run_without_displays("stationdata.py", "rx")
+        self.assertEqual(result, dict(ok=True, installed="v1.0.0"))
+        self.stop_app.assert_called_once_with(admin.APPS[:1])
+        self.start_app.assert_called_once_with(0, admin.APPS[:1])
+
+    def test_controller_restarts_dependent_receiver(self):
+        result = self.run_without_displays("live_tx.py", "audio")
+        self.assertEqual(result, dict(ok=True, installed="v1.0.0"))
+        self.stop_app.assert_called_once_with(admin.APPS)
+        self.start_app.assert_called_once_with(0, admin.APPS)
+
+    def test_no_display_rollback_reports_failure(self):
+        self.start_app.side_effect = [RuntimeError("missing RX service"), None]
+        result = self.run_without_displays("cty.dat", "rx")
+        self.assertFalse(result["ok"])
+        self.assertIn("previous version", result["text"])
+        self.assertEqual(self.start_app.call_count, 2)
+        self.assert_intact()
+
+    def test_failed_plugin_directory_swap(self):
+        exchange = layout.exchange
+        def fail_plugin(a, b):
+            if a.name == "plugins":
+                raise RuntimeError("exchange failed")
+            exchange(a, b)
+        with patch.object(layout, "exchange", side_effect=fail_plugin):
+            result = self.run_without_displays("k4-ft8-encode", "none")
+        self.assertFalse(result["ok"])
+        self.assert_intact()
+
+    def test_unfinished_worker_never_reports_success(self):
+        layout.PENDING.write_bytes(b"pending")
+        expected = (layout.APP / layout.MARK).read_bytes()
+        with layout.PENDING.open("rb") as receipt:
+            with self.assertRaisesRegex(RuntimeError, "pending"):
+                admin.wait_for_update(receipt, expected, "other-build", 0)
+            layout.PENDING.unlink()
+            with self.assertRaisesRegex(RuntimeError, "running app"):
+                admin.wait_for_update(receipt, expected, "other-build", 0)
 
     def test_signed_distribution_in_temporary_radio(self):
         # A simulated earlier install with the same updater API, host and layout.

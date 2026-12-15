@@ -26,10 +26,21 @@ and shared Fn host. No installer script from the USB drive runs.
 The operator confirms a newer version on the same connection. Setup
 checks the drive identity, package bytes, installed app and idle state
 again. A transient service verifies the signed copy held in RAM, swaps
-the app directories, restarts the app services and both displays, and
-checks which plug-in each display loaded. It attempts to restore the
+the app directories and restarts only affected processes. It checks the
+services and which plug-in each display loaded. It attempts to restore the
 prior directory if those checks fail. Keep the SystemRescue drive for
 recovery after a power interruption or a failed display restart.
+
+Setup compares the signed app files with the installed files before
+confirmation. The worker repeats that comparison before making changes.
+Codecs and on-demand helpers load on their next invocation. Changes to
+receiver-only code or station data restart the receiver. The receiver
+depends on the audio controller, so a controller change restarts both.
+Only a changed display plug-in triggers an LCD and HDMI restart. For
+unchanged displays the swap keeps the original plug-in directory at
+its installed path with the same mapped inode. Setup checks for an
+explicit success signal from the worker and verifies the installed
+manifest before showing **Update complete**.
 
 ### From SystemRescue
 

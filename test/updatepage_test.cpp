@@ -32,6 +32,7 @@ int main(int argc,char **argv)
     CHECK(server.listen(path));
     enum { Missing, Current, Older, Invalid, BadToken, Hold, Ready, Refuse, Apply } behavior=Missing;
     int checks=0,applies=0;
+    QJsonValue restart(QJsonValue::Undefined);
     QPointer<QLocalSocket> pending;
     QObject::connect(&server,&QLocalServer::newConnection,&server,[&] {
         auto *peer=server.nextPendingConnection();
@@ -55,6 +56,7 @@ int main(int argc,char **argv)
                         reply.insert("version",behavior==Older ? "v0.1.8-beta" :
                                                behavior==Invalid ? "unknown" : "v0.1.10-beta");
                         reply.insert("token",behavior==BadToken ? "invalid" : id);
+                        reply.insert("restart",restart);
                     }
                 } else {
                     CHECK(op=="apply_update" && request.size()==2);
@@ -107,6 +109,7 @@ int main(int argc,char **argv)
     auto *retry=key("k4UpdateRetry");
     auto *status=label("k4UpdateStatus");
     auto *versions=label("k4UpdateVersions");
+    auto *warning=label("k4UpdateWarning");
     CHECK(!checks && !applies && !confirm->isEnabled());
     tap("k4SetupUpdate");
     until([&] { return retry->isVisible(); });
@@ -134,6 +137,7 @@ int main(int argc,char **argv)
     tap("k4SetupUpdate");
     CHECK(checks==7 && !applies && cancel->hasFocus() && cancel->isDefault() && !confirm->isDefault());
     CHECK(versions->text().contains("v0.1.9-beta") && versions->text().contains("v0.1.10-beta"));
+    CHECK(warning->text().contains("Both displays will restart"));
     CHECK(!region(confirm).intersects(region(key("k4SetupUpdate"))));
     setup.setLive(true);
     CHECK(label("k4SetupMode")->text()=="USB UPDATE");
@@ -167,20 +171,75 @@ int main(int argc,char **argv)
     until([&] { return retry->isVisible(); });
     CHECK(applies==1 && status->text()=="Disable TX before updating.");
     CHECK(cancel->isEnabled() && key("k4SetupBack")->isEnabled());
+    behavior=Ready;
+    for (const auto &invalid : {QJsonValue("other"), QJsonValue(false), QJsonValue(QJsonValue::Null)}) {
+        restart=invalid;
+        tap("k4UpdateRetry");
+        until([&] { return retry->isVisible(); });
+        CHECK(!confirm->isEnabled() && applies==1);
+    }
     behavior=Apply;
-    tap("k4UpdateRetry");
+    const auto submit=[&] {
+        const int before=applies;
+        tap("k4UpdateConfirm");
+        confirm->click();
+        until([&] { return applies==before+1; });
+        CHECK(!key("k4SetupBack")->isEnabled() && !key("k4SetupStock")->isEnabled());
+        CHECK(!confirm->isEnabled() && !cancel->isEnabled());
+    };
+    restart="rx";
+    for (const auto &response : {QByteArray("{\"ok\":true}\n"),
+                                 QByteArray("{\"ok\":true,\"installed\":\"v0.1.9-beta\"}\n"),
+                                 QByteArray()}) {
+        tap("k4UpdateRetry");
+        until([&] { return confirm->isEnabled(); });
+        submit();
+        if (!response.isEmpty()) pending->write(response);
+        pending->disconnectFromServer();
+        until([&] { return retry->isVisible(); });
+        CHECK(status->text().contains("Could not confirm") && cancel->text()=="Cancel");
+        CHECK(!status->text().contains("displays") && key("k4SetupBack")->isEnabled());
+    }
+    for (QString plan : {"none","rx","audio"}) {
+        restart=plan;
+        tap("k4UpdateRetry");
+        until([&] { return confirm->isEnabled(); });
+        CHECK(warning->text().contains("Both displays stay on"));
+        CHECK(warning->text().contains("receiver")==(plan!="none"));
+        CHECK(warning->text().contains("audio controller")==(plan=="audio"));
+        if (plan=="rx") snapshot("receiver");
+        submit();
+        pending->write("{\"ok\":true,\"installed\":\"v0.1.10-beta\"}\n");
+        pending->disconnectFromServer();
+        until([&] { return retry->isVisible(); });
+        CHECK(versions->text()=="Installed   v0.1.10-beta");
+        CHECK(cancel->isEnabled() && cancel->text()=="Done" && cancel->hasFocus());
+        CHECK(status->text().contains("remove the USB drive") && !warning->isVisible());
+        CHECK(retry->isEnabled() && key("k4SetupBack")->isEnabled() && key("k4SetupLogbook")->isEnabled());
+        if (plan=="audio") snapshot("complete");
+    }
+    tap("k4UpdateCancel");
+    CHECK(key("k4SetupStation")->isChecked());
+    for (QString plan : {"displays","rx_displays","audio_displays"}) {
+        restart=plan;
+        tap("k4SetupUpdate");
+        until([&] { return confirm->isEnabled(); });
+        CHECK(cancel->text()=="Cancel" && warning->text().contains("displays will restart"));
+        CHECK(warning->text().contains("receiver")==(plan!="displays"));
+        CHECK(warning->text().contains("audio controller")==(plan=="audio_displays"));
+        tap("k4UpdateCancel");
+        until([&] { return pending.isNull(); });
+    }
+    restart=QJsonValue::Undefined;
+    tap("k4SetupUpdate");
     until([&] { return confirm->isEnabled(); });
-    tap("k4UpdateConfirm");
-    confirm->click();
-    until([&] { return applies==2; });
-    CHECK(!key("k4SetupBack")->isEnabled() && !key("k4SetupStock")->isEnabled());
-    CHECK(!confirm->isEnabled() && !cancel->isEnabled());
+    submit();
     pending->write("{\"ok\":true}\n");
     pending->disconnectFromServer();
     until([&] { return status->text().contains("restart"); });
     setup.liveStatus(true,false,Ft8CalibrationState::Unknown,"","",0);
     CHECK(!key("k4SetupBack")->isEnabled() && !key("k4SetupStation")->isEnabled());
-    CHECK(!cancel->isEnabled() && !confirm->isEnabled() && applies==2);
+    CHECK(!cancel->isEnabled() && !confirm->isEnabled() && applies==8);
     snapshot("accepted");
     CHECK(!QFile::exists(Ft8PracticeSettings::settingsPath()));
     qInfo("Offscreen USB update checks passed for 1024x600 Setup, confirmations, errors and restart.");

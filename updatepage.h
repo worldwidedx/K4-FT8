@@ -42,8 +42,7 @@ public:
             "Insert the drive in the front USB port and leave it in until the update finishes.");
         saved = label("k4UpdateSaved",
             "Your logbook, saved login, settings, calibrations and ALLCALL data stay on the K4.");
-        warning = label("k4UpdateWarning",
-            "Both displays will restart. Keep the K4 powered on and leave the drive in the front USB port until both displays return.");
+        warning = label("k4UpdateWarning");
         warning->setStyleSheet("font:bold 18px sans-serif;color:#ffd08d;");
         layout->addStretch();
         status = label("k4UpdateStatus");
@@ -74,8 +73,8 @@ public:
             if (!isVisible() || phase!=Ready || token.isEmpty() || !socket) return;
             const QJsonObject request{{"op","apply_update"},{"token",token}};
             token.clear();
-            setPhase(Waiting,"Verifying the update again…");
-            timer.start(50000);
+            setPhase(Waiting,restartDisplays ? "Verifying the update again…" : "Installing and verifying the update…");
+            timer.start(restartDisplays ? 50000 : 95000);
             send(request);
         });
         timer.setSingleShot(true);
@@ -112,22 +111,25 @@ protected:
     }
 
 private:
-    enum Phase { Idle, Checking, Ready, Waiting, Accepted, Finished };
+    enum Phase { Idle, Checking, Ready, Waiting, Accepted, Finished, Complete };
 
     void setPhase(Phase next,const QString &message)
     {
         const bool wasBusy = busy();
         phase = next;
         const bool offer = phase==Ready || busy();
-        title->setText(busy() ? "Updating FT8/FT4" : offer ? "Install this update?" : "FT8/FT4 update");
+        const bool complete = phase==Complete;
+        title->setText(busy() ? "Updating FT8/FT4" : offer ? "Install this update?" :
+                       complete ? "Update complete" : "FT8/FT4 update");
         versions->setVisible(!versions->text().isEmpty());
-        instructions->setVisible(!offer);
+        instructions->setVisible(!offer && !complete);
         saved->setVisible(offer);
         warning->setVisible(offer);
         status->setText(message);
+        cancel->setText(complete ? "Done" : "Cancel");
         cancel->setEnabled(!busy());
-        retry->setVisible(phase==Finished);
-        retry->setEnabled(phase==Finished);
+        retry->setVisible(phase==Finished || complete);
+        retry->setEnabled(phase==Finished || complete);
         confirm->setVisible(phase==Ready);
         confirm->setEnabled(phase==Ready);
         if (wasBusy!=busy() && onBusyChanged) onBusyChanged();
@@ -149,7 +151,9 @@ private:
         closeRequest();
         if (message.isEmpty()) {
             if (phase==Ready) message="Confirmation expired. Tap Check Again to continue.";
-            else if (busy()) message="Could not confirm the update. Keep power on and wait for both displays before checking again.";
+            else if (busy()) message=restartDisplays ?
+                "Could not confirm the update. Keep power on and wait for both displays before checking again." :
+                "Could not confirm the update. Keep power on and check the installed version again.";
             else message="Could not check the USB drive. Tap Check Again to retry.";
         }
         setPhase(Finished,message);
@@ -167,6 +171,26 @@ private:
         if (!QRegularExpression("^v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}(-beta)?\\z").match(tag).hasMatch())
             return {};
         return QVersionNumber::fromString(tag.mid(1));
+    }
+
+    bool describeRestart(const QJsonValue &value)
+    {
+        // Older helpers always restart both displays and omit the plan.
+        const auto plan = value.toString();
+        QString text;
+        if (value.isUndefined()) text="Both displays will restart.";
+        else if (plan=="none") text="No restart is needed. Both displays stay on.";
+        else if (plan=="rx") text="Only the FT8/FT4 receiver will restart. Both displays stay on.";
+        else if (plan=="audio") text="The FT8/FT4 audio controller and receiver will restart. Both displays stay on.";
+        else if (plan=="displays") text="Only the two displays will restart.";
+        else if (plan=="rx_displays") text="The FT8/FT4 receiver and both displays will restart.";
+        else if (plan=="audio_displays") text="The FT8/FT4 audio controller, receiver and both displays will restart.";
+        else return false;
+        restartDisplays = value.isUndefined() || plan.endsWith("displays");
+        warning->setText(text + (restartDisplays ?
+            " Keep power on and leave the drive in place until both displays return." :
+            " Keep power on and leave the drive in place until the update finishes."));
+        return true;
     }
 
     void reply()
@@ -189,13 +213,25 @@ private:
             const bool stable = installed==available && current.endsWith("-beta") && !version.endsWith("-beta");
             token = response.value("token").toString();
             if (installed.isNull() || available.isNull() || !(available>installed || stable) ||
+                !describeRestart(response.value("restart")) ||
                 !QRegularExpression("^[0-9a-f]{48}\\z").match(token).hasMatch() || socket->bytesAvailable()) {
                 fail("Could not verify a newer release. Check the installer and try again.");
                 return;
             }
+            offeredVersion=version;
             versions->setText("Installed   "+current+"       On USB   "+version);
             timer.start(90000);
             setPhase(Ready,"Tap Install Update to continue or Cancel to keep the installed version.");
+            cancel->setFocus();
+        } else if (phase==Waiting && !restartDisplays) {
+            if (offeredVersion.isEmpty() || response.value("installed").toString()!=offeredVersion ||
+                socket->bytesAvailable()) {
+                fail();
+                return;
+            }
+            closeRequest();
+            versions->setText("Installed   "+offeredVersion);
+            setPhase(Complete,"The update was verified. You can remove the USB drive.");
             cancel->setFocus();
         } else if (phase==Waiting) {
             closeRequest();
@@ -208,6 +244,7 @@ private:
     {
         if (busy() || !isVisible()) return;
         closeRequest();
+        offeredVersion.clear();
         versions->clear();
         setPhase(Checking,"Checking the front USB drive…");
         cancel->setFocus();
@@ -237,5 +274,6 @@ private:
     QLabel *title,*versions,*instructions,*saved,*warning,*status;
     QLocalSocket *socket = nullptr;
     QTimer timer;
-    QString token;
+    QString token,offeredVersion;
+    bool restartDisplays = true;
 };
