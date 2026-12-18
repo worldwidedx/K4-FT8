@@ -28,7 +28,8 @@ enum class Ft8CalibrationState { Unknown, Missing, Mismatch, Measured };
 class Ft8PracticeSetup final : public QWidget
 {
 public:
-    Ft8PracticeSetup(QWidget *parent, std::function<qint64()> dialHz, std::function<void()> onClose)
+    Ft8PracticeSetup(QWidget *parent, std::function<qint64()> dialHz, std::function<void()> onClose,
+                     int headerKeyWidth=113)
         : QWidget(parent), dialHz(dialHz), closeSetup(onClose)
     {
         setObjectName("k4PracticeSetup");
@@ -41,6 +42,7 @@ public:
             "QWidget#k4PracticeSetup QLabel#k4SetupMode {font:bold 16px sans-serif;color:#78dfbc;}"
             "QWidget#k4PracticeSetup QPushButton {font:bold 17px sans-serif;color:#e4edf3;background:#1a2938;"
             "border:1px solid #3a5368;border-radius:5px;padding:5px 9px;min-height:30px;}"
+            "QWidget#k4PracticeSetup QPushButton#k4SetupBack {min-height:42px;}"
             "QWidget#k4PracticeSetup QPushButton:checked {background:#22536c;border-color:#79dccc;}"
             "QWidget#k4PracticeSetup QPushButton:pressed {background:#315b73;}"
             "QWidget#k4PracticeSetup QPushButton:disabled {color:#8493a1;background:#141d27;}"
@@ -56,10 +58,11 @@ public:
             "QWidget#k4PracticeSetup QProgressBar::chunk {background:#297864;}");
 
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(16,12,16,14);
+        layout->setContentsMargins(16,16,16,16);
         layout->setSpacing(12);
         auto *top = new QHBoxLayout;
         back = button("Back", "k4SetupBack", this);
+        back->setFixedSize(headerKeyWidth,54);
         connect(back,&QPushButton::clicked,this,[this]{ dismiss(); });
         top->addWidget(back);
         top->addSpacing(10);

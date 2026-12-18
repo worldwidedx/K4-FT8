@@ -442,8 +442,8 @@ public:
         setStyleSheet(
             "#k4Ft8Page {background:#090e14;}"
             "#k4Ft8Page QLabel {background:transparent; color:#e4edf3; border:0; font:18px sans-serif;}"
-            "#k4Ft8Page QLabel#k4Ft8Dial, #k4Ft8Page QLabel#k4Ft8Clock {font:16px sans-serif;}"
-            "#k4Ft8Page QLabel#k4Ft8Mode {font:bold 16px sans-serif; color:#77e4b4;}"
+            "#k4Ft8Page QLabel#k4Ft8Dial, #k4Ft8Page QLabel#k4Ft8Clock {font:15px sans-serif;}"
+            "#k4Ft8Page QLabel#k4Ft8Mode {font:bold 15px sans-serif; color:#77e4b4;}"
             "#k4Ft8Page QLabel#k4Ft8PracticeBadge {font:bold 16px sans-serif; color:#9bc8ef;}"
             "#k4Ft8Page QPushButton#k4Ft8TxEnable, #k4Ft8Page QPushButton#k4Ft8Cq"
             " {background:#25333f; border:1px solid #70899a; border-radius:4px; color:white; padding:5px 8px; font:bold 16px sans-serif;}"
@@ -460,9 +460,10 @@ public:
             "#k4Ft8Page QTableWidget#k4Ft8Decodes::item {padding:2px;}"
             "#k4Ft8Page QScrollBar:vertical {width:19px;}");
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(10,8,10,8);
+        layout->setContentsMargins(10,16,10,16);
         layout->setSpacing(6);
         auto *top = new QHBoxLayout;
+        top->setContentsMargins(6,0,6,0);
         top->setSpacing(5);
         top->addWidget(back);
         protocol=new Ft8BandSelector(this,true);
@@ -478,8 +479,6 @@ public:
         txEnable->setCheckable(true);
         txEnable->setMinimumHeight(43);
         top->addWidget(txEnable);
-        mode = label("Receive Only","k4Ft8Mode");
-        top->addWidget(mode);
         cqEven=new QPushButton("Even",this);
         cqOdd=new QPushButton("Odd",this);
         cqEven->setObjectName("k4Ft8CqEven");
@@ -502,14 +501,24 @@ public:
         bands=new Ft8BandSelector(this);
         top->addWidget(bands);
         auto *readouts=new QVBoxLayout;
-        readouts->setSpacing(1);
+        readouts->setSpacing(0);
+        mode = label("Receive Only","k4Ft8Mode");
         dial = label("","k4Ft8Dial");
         clock = label("","k4Ft8Clock");
+        mode->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
         dial->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
         clock->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+        readouts->addWidget(mode);
         readouts->addWidget(dial);
         readouts->addWidget(clock);
         top->addLayout(readouts);
+        auto *setupKey = new QPushButton("SETUP",this);
+        setupKey->setObjectName("k4Ft8Setup");
+        setupKey->setFixedSize(back->size());
+        setupKey->setStyleSheet("QPushButton {font:bold 17px sans-serif;color:#ffc400;background:#1a2938;"
+                                "border:1px solid #3a5368;border-radius:5px;padding:5px 9px;}"
+                                "QPushButton:pressed {background:#315b73;}");
+        top->addWidget(setupKey);
         layout->addLayout(top);
         auto *info = new QHBoxLayout;
         status = label("Connecting to receiver…","k4Ft8Status");
@@ -575,16 +584,18 @@ public:
         footer->addWidget(preview);
         layout->addLayout(footer);
 
-        setup = new Ft8PracticeSetup(this,[this] { return dialHz; },[this,back] {
-            if (setupFromFn) {
-                setupFromFn = false;
-                back->click();
-            } else {
-                setFocus(Qt::OtherFocusReason);
-                if (live) { clearEnableHint(); requestLiveStatus(); }
-            }
-        });
+        setup = new Ft8PracticeSetup(this,[this] { return dialHz; },[this,setupKey] {
+            setupKey->setFocus(Qt::OtherFocusReason);
+            refreshBandSelector();
+            if (live) { clearEnableHint(); requestLiveStatus(); }
+        },back->width());
         setup->hide();
+        connect(setupKey,&QPushButton::clicked,this,[this] {
+            if (tuning()) endTune();
+            haltLive("Opened FT8/FT4 Setup");
+            disarmPractice();
+            setup->openMenu();
+        });
         connect(setupAction,&QPushButton::clicked,this,[this] {
             if (!live || busyLive()) return;
             if (setupAction->text()=="Station Setup") setup->openStation();
@@ -780,17 +791,9 @@ public:
         txSocket.abort();
     }
 
-    void openSetupFromFn()
-    {
-        haltLive("Opened FT8/FT4 Setup");
-        disarmPractice();
-        setupFromFn = true;
-        setup->openMenu();
-    }
-
     void openReceiverFromFn()
     {
-        // Only an explicit, short Fn tap tunes. Setup, receiver resets,
+        // Only opening the receiver from Fn tunes. Setup, receiver resets,
         // socket reconnects and ordinary show events are passive.
         beginTune("auto",0,"auto");
     }
@@ -809,7 +812,6 @@ protected:
 
     void hideEvent(QHideEvent *event) override
     {
-        setupFromFn = false;
         protocol->hidePopup();
         bands->hidePopup();
         if (tuning()) endTune();
@@ -854,7 +856,7 @@ private:
     }
     bool tuningAllowed() const
     {
-        return isVisible() && !setupFromFn && !setup->isVisible() && !tuning() &&
+        return isVisible() && !setup->isVisible() && !tuning() &&
                !arming && !measuring && !stopping && !cancelingExchange;
     }
     void refreshBandSelector()
@@ -1476,7 +1478,6 @@ private:
     QString followedCall,operatorCall;
     std::unique_ptr<QLockFile> practiceLock;
     QString identityAtEnable;
-    bool setupFromFn = false;
     qint64 dialHz = 0, noticeUntil = 0;
     int txAudioHz = 1500;
     Ft8PracticeSetup *setup = nullptr;

@@ -77,15 +77,15 @@ to `build/plugins/generic/`. They are only suitable for a compatible host.
 
 ## Offline tests
 
-For the touchscreen test on a native Qt 5.14 or 5.15 development system,
-use the offscreen platform. The test simulates the Setup service at the
-K4 screen resolution, including a missing drive, confirmation and restart.
+On a native Qt 5.14 or 5.15 development system, the offscreen touchscreen
+tests exercise the Fn launcher, ribbon touch targets, and Setup navigation
+with simulated radio services. They also cover USB update confirmation and restart.
 
 ```sh
 export QT_QPA_PLATFORM=offscreen
 cmake -S . -B build -DK4_BUILD_TESTS=ON
-cmake --build build --target updatepage_test
-(cd build && ctest -R updatepage --output-on-failure)
+cmake --build build --target updatepage_test ribbon_test
+(cd build && ctest --output-on-failure)
 ```
 
 Run these as an unprivileged Linux user with Python 3.11 or later.

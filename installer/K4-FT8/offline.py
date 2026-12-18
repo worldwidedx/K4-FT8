@@ -19,6 +19,8 @@ BUILDS = (
     "7abf89045590580f7901e309b3ed62480fd7ac64e1c22a9113887d61fd06ad01",  # 0.1.1 / 0.1.2
     "f61c3233ae50973dc7a2c1a520babc2207a989b1cac35dc0335ea31852376cd0",  # Pre-release offline clock fix
     "81b1435717eb8419fb3abb9c86c03ebe96cecaa7e825307313538456b4cd706b",  # 0.1.3
+    "ad488250d2faccab09538603cc815c70fb2df7e3602a34431c40b375d5ae1ca8",  # On-radio ribbon preview
+    "d7f8572381d165d003faf713adf77901644e414f645eb2400c48f7e1cc85fc41",  # 0.1.4
 )
 LEGACY = BUILDS[:3]
 

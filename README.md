@@ -2,11 +2,11 @@
 
 **Operate FT8 and FT4 directly from your Elecraft K4 touchscreen.** Open **Fn → FT8/FT4** to see the waterfall, decode signals, answer a CQ and log contacts. Once installed, the app runs on the K4’s internal processor. You can operate with the touchscreen or a mouse, without a separate computer or USB audio cable.
 
-**[Download v0.1.3-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.3-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.3-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.3-beta)
+**[Download v0.1.4-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.4-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.4-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.4-beta)
 
-**New in v0.1.3-beta** — You can use **TX Enable** in FT8 and FT4 even when the K4 can’t confirm network time synchronization. We tested the clock fix on an offline Elecraft K4 with the Ethernet cable unplugged and confirmed that **TX Enable** stayed on in **Live RF**.
+**New in v0.1.4-beta** — Tap **Fn → FT8/FT4**, then tap the yellow **SETUP** button at the top right. The band selector has moved left, and the **Back** and **SETUP** buttons sit 16 px inside the screen bevel.
 
-This release also adds **Update from Front USB** to Setup. [Install this version once from the boot drive](#updating-an-existing-installation) and you can apply future compatible app updates from the front USB port.
+This public release also adds signed app updates from the front USB port and allows **TX Enable** when network time synchronization is unconfirmed. An on-screen reminder prompts you to check the K4’s UTC clock. To upgrade from **v0.1.2-beta or earlier**, use the bootable SystemRescue USB once. If you have the **v0.1.3-beta test build**, you can use **Update from Front USB** now. [Update instructions](#updating-an-existing-installation)
 
 > **No Elecraft code is patched or replaced. No firmware is flashed.** The download contains no Elecraft firmware or programs. K4-FT8 is an independent, removable add-on. It writes its own files to the K4’s internal Linux disk and adds startup settings so the original display program loads a Qt plug-in. The plug-in adds a second Fn row and keeps all seven original buttons available.
 
@@ -21,19 +21,19 @@ This is a **public beta**. The plug-in runs inside the display program, so a fir
 
 ## On the K4 screen
 
-These screenshots came directly from the K4’s 1024 × 600 front-panel display. The waterfall and received messages are live. The transmit example uses **Practice** with simulated replies and no RF output.
+The first two screenshots show the new layout at the K4’s 1024 × 600 display size, using the front-panel application with a simulated radio. The transmit example was captured on a physical K4 running an earlier build.
 
 ### Custom Fn menu
 
-The original seven buttons stay on the top row. Tap **FT8/FT4** below them to operate, or hold it to open **Setup**.
+Tap **FT8/FT4** below the seven original Fn buttons to open the operating screen. **Back** from Setup returns here with the current band, mode and selected station. **Back** from the operating screen returns to Fn.
 
 ![K4 Fn menu showing the FT8/FT4 button below the seven original Fn buttons](screenshots/fn-menu.png)
 
-### Receiving FT8 on 20 m
+### FT8 operating screen
 
-Tap a decoded station to follow it. The green RX marker shows its signal on the waterfall. The orange TX marker shows the selected transmit audio frequency. The header reads **Receive Only**.
+The ribbon shows the band, receive or transmit state, dial frequency and UTC beside **SETUP**. Tap a decoded station to follow it. The green RX marker shows its signal on the waterfall. The orange TX marker shows the selected transmit audio frequency. [Live 20 m reception on an earlier release](screenshots/ft8-receive.png)
 
-![FT8 reception at 14.074 MHz with a CQ selected at 1013 Hz, its location below the decode list and both markers on the waterfall](screenshots/ft8-receive.png)
+![FT8 on 60 m with Back at the left of the ribbon and the band selector, Receive Only, frequency, clock and yellow SETUP at the right](screenshots/ft8-ribbon.png)
 
 ### FT8 transmit exchange
 
@@ -48,7 +48,7 @@ Watch incoming decodes on the left and the TX exchange on the right. The orange 
 ### Updating from the front USB port
 
 1. Copy **K4-FT8-Install.zip** to the top level of a single-volume FAT32 flash drive. **Leave the ZIP intact** and keep the exact filename. You don’t need a bootable drive.
-2. With the K4 in receive and TX disabled on both displays, insert the drive in the **front USB port**. Tap **Fn**, hold **FT8/FT4**, then tap **Update from Front USB**.
+2. With the K4 in receive and TX disabled on both displays, insert the drive in the **front USB port**. On **v0.1.3-beta**, tap **Fn**, hold **FT8/FT4**, then tap **Update from Front USB**. On **v0.1.4-beta**, tap **Fn → FT8/FT4 → SETUP → Update from Front USB**.
 3. Review both versions and which parts of the app will restart. Choose **Install Update** or **Cancel**. Leave the drive connected and keep the K4 powered on.
 4. If the displays stay on, wait for **Update complete** before removing the drive. If the display plug-in changed, wait for both displays to return, then reopen **Update from Front USB** to confirm the installed version.
 
@@ -58,7 +58,7 @@ The updater checks only the front USB port. It verifies the digital signature of
 
 ### If you’re on v0.1.0-beta through v0.1.2-beta
 
-These releases need one more boot-drive update to add the new Setup button and the offline clock fix. Extract the new installer ZIP to the root of your SystemRescue USB, replacing the files in **K4-FT8**. Follow [the installation steps](#installation) and expect **UPDATE** when you confirm the disk. If you see **INSTALL** instead, cancel and check the disk selection.
+These releases need one more boot-drive update to add **Update from Front USB** to Setup and receive the offline clock fix. Extract the new installer ZIP to the root of your SystemRescue USB, replacing the files in **K4-FT8**. Follow [the installation steps](#installation) and expect **UPDATE** when you confirm the disk. If you see **INSTALL** instead, cancel and check the disk selection.
 
 The installer verifies the current app before replacing it and restores the previous program if the new installation fails verification. If it stops, save the console output. **Do not uninstall to retry.** Uninstall deletes the app’s private data.
 
@@ -100,9 +100,9 @@ GitHub’s **Source code** archives are for developers. The ready-to-run ZIP con
 
 After an update you can skip the first two steps if your saved login and station settings are already in place.
 
-1. In **Fn**, **press and hold FT8/FT4** to open Setup without retuning. Choose **Remote Password**, enter the existing K4 globe password and tap **Save Password**. This saves a separate app login on the radio. It leaves the globe password unchanged.
+1. Tap **Fn → FT8/FT4**. On a supported band, opening the app selects **DATA A** and tunes the main receiver to a digital calling frequency. Tap **SETUP → Remote Password**, enter the existing K4 globe password and tap **Save Password**.
 2. Open **Station Setup**, enter your callsign and grid, and tap **Save**. Review **TX Sequencing**.
-3. Return to **Fn** and **tap FT8/FT4**. On a supported band the app selects **DATA A** and tunes the main receiver to a digital calling frequency. Check the selected mode and band. **Back** leaves the radio at the selected frequency and mode.
+3. Tap **Back** to return to the operating screen. Check the selected mode, band and frequency.
 4. Leave **TX Enable** off. Check for a moving waterfall, accurate UTC and decoded signals on an active band.
 
 ### Callsign and location data
@@ -125,7 +125,7 @@ With live transmission enabled, selecting a reply can start it immediately. **Ha
 
 **Export your log first.** Insert a separate, single-volume FAT32 drive in the front USB port and choose **Setup → Logbook → Export All**. Verify your ADIF file before removal.
 
-**From the touchscreen** — Return to receive, turn TX off and hold **FT8/FT4** in **Fn**. Choose **Uninstall FT8/FT4**, confirm **Are you sure?**, then choose **Keep Fn Row** or **Remove Fn Row**. Other installed apps may require the row. The displays restart during removal.
+**From the touchscreen** — Return to receive and turn TX off. On the FT8/FT4 operating screen, tap **SETUP → Uninstall FT8/FT4**, confirm **Are you sure?**, then choose **Keep Fn Row** or **Remove Fn Row**. Other installed apps may require the row. The displays restart during removal.
 
 Uninstall permanently deletes the app, its internal log, saved app login, settings, calibrations and station files. It preserves the K4 globe password, exported logs, the keyboard/MIDI mapper and the shared locked `k4user` account.
 
@@ -141,4 +141,4 @@ This disables **all** custom Fn buttons across reboots. Use the same command wit
 
 [Build and test instructions](BUILDING.md) · [Installer details](installer/README.md) · [Shared Fn row](FN-ROW.md) · [Third-party notices and licenses](LICENSES/NOTICE.md)
 
-K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.3-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.
+K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.4-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.

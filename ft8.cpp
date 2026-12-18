@@ -10,9 +10,8 @@ namespace {
 class ActionButton : public QPushButton
 {
 public:
-    ActionButton(const QString &label, QWidget *factoryKey, QWidget *parent,
-                 const QString &holdLabel = {})
-        : QPushButton(label, parent), factoryKey(factoryKey), holdLabel(holdLabel)
+    ActionButton(const QString &label, QWidget *factoryKey, QWidget *parent)
+        : QPushButton(label, parent), factoryKey(factoryKey)
     {
         setFont(factoryKey->font());
         setStyleSheet(factoryKey->styleSheet());
@@ -42,56 +41,28 @@ protected:
         }
         painter.setFont(actionFont);
         const int alignment = Qt::AlignCenter | Qt::TextSingleLine | Qt::TextDontClip;
-        if (holdLabel.isEmpty()) {
-            painter.drawText(rect(), alignment, text());
-        } else {
-            painter.drawText(QRect(0, 2, width(), height()/2), alignment, text());
-            painter.setPen(QColor(255, 196, 0));
-            painter.drawText(QRect(0, height()/2-2, width(), height()/2), alignment, holdLabel);
-        }
+        painter.drawText(rect(), alignment, text());
     }
 
 private:
     QPointer<QWidget> factoryKey;
-    QString holdLabel;
 };
 
 class Ft8Action final : public ActionButton
 {
 public:
     Ft8Action(QWidget *tray, QWidget *row, QWidget *factoryKey)
-        : ActionButton(QStringLiteral("FT8/FT4"), factoryKey, row, QStringLiteral("SETUP")),
+        : ActionButton(QStringLiteral("FT8/FT4"), factoryKey, row),
           fn(tray), firstKey(factoryKey)
     {
         setObjectName(QStringLiteral("k4Ft8Button"));
         fn->window()->installEventFilter(this);
-        holdTimer.setSingleShot(true);
-        holdTimer.setInterval(600);
-        connect(this, &QPushButton::pressed, this, [this] {
-            usedHold = false;
-            holdTimer.start();
-        });
-        connect(this, &QPushButton::released, &holdTimer, &QTimer::stop);
-        connect(&holdTimer, &QTimer::timeout, this, [this] {
-            if (!isDown() || !isVisible()) return;
-            usedHold = true;
-            openPage(true);
-        });
-        connect(this, &QPushButton::clicked, this, [this] {
-            if (!usedHold) openPage(false);
-        });
+        connect(this, &QPushButton::clicked, this, &Ft8Action::openPage);
     }
 
     ~Ft8Action() override { delete page.data(); }
 
 private:
-    void hideEvent(QHideEvent *event) override
-    {
-        // Dismissing the tray must not close the receiver or its TX control socket.
-        holdTimer.stop();
-        ActionButton::hideEvent(event);
-    }
-
     bool eventFilter(QObject *object, QEvent *event) override
     {
         if (page && fn && object == fn->window()) {
@@ -107,7 +78,7 @@ private:
         page->setGeometry(QRect(panel->mapToGlobal(QPoint()), panel->size()));
     }
 
-    void openPage(bool setup)
+    void openPage()
     {
         if (!isVisible() || !fn || !fn->isVisible() || !firstKey) return;
         QWidget *window = fn->window();
@@ -116,7 +87,7 @@ private:
             // waterfall. A child painted into KUI's backing store can show both through it.
             back = new ActionButton(QStringLiteral("Back"), firstKey, nullptr);
             back->setObjectName(QStringLiteral("k4Ft8Back"));
-            back->setFixedSize(firstKey->size());
+            back->setFixedSize(qMax(113,firstKey->width()),54);
             page = new ReceivePage(window, back);
             connect(back, &QPushButton::clicked, this, [this] {
                 page->hide();
@@ -133,15 +104,12 @@ private:
         page->raise();
         page->activateWindow();
         back->setFocus(Qt::OtherFocusReason);
-        if (setup) page->openSetupFromFn();
-        else page->openReceiverFromFn();
+        page->openReceiverFromFn();
     }
 
     QPointer<ReceivePage> page;
     QPointer<QWidget> fn, firstKey;
     QPushButton *back = nullptr;
-    QTimer holdTimer;
-    bool usedHold = false;
 };
 } // namespace
 

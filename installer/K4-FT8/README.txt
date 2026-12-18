@@ -5,8 +5,8 @@ Elecraft executable is modified or replaced. The installer writes to
 the internal Linux disk and adds startup settings that load a plug-in
 into the stock display. Keep this USB drive for display recovery.
 
-Full instructions and source for v0.1.3-beta
-https://github.com/worldwidedx/K4-FT8/tree/v0.1.3-beta
+Full instructions and source for v0.1.4-beta
+https://github.com/worldwidedx/K4-FT8/tree/v0.1.4-beta
 See LICENSES/NOTICE.md for third-party credits and licenses.
 
 FRONT USB UPDATES
@@ -14,8 +14,9 @@ FRONT USB UPDATES
 Use the front USB port only. The updater ignores the rear ports.
 Copy K4-FT8-Install.zip to the top level of a single-volume FAT32
 drive. Leave the ZIP intact. With the K4 in receive and TX disabled
-on both displays, insert the drive in the front USB port. Tap Fn,
-hold FT8/FT4 and tap Update from Front USB.
+on both displays, insert the drive in the front USB port. Open Fn,
+tap FT8/FT4, then SETUP and Update from Front USB. If the Fn key shows
+SETUP beneath FT8/FT4 on an older installation, hold it to open Setup.
 Review the versions and what will restart, then choose Install Update
 or Cancel. Keep power on and leave the drive inserted until Update
 complete appears or both displays return. Only a display plug-in change
@@ -54,8 +55,8 @@ INSTALL OR UPDATE
    for a new installation or UPDATE for an existing one. If you expected
    an update and see INSTALL, cancel and check the disk. Keep power on
    until the installer finishes. Press Enter and boot the internal disk.
-4. Tap Fn. Hold FT8/FT4 to enter Setup. Check Remote Password, station
-   identity and per-band calibration. Tapping FT8/FT4 opens the receiver.
+4. Tap Fn, then FT8/FT4. Tap SETUP at the top right to check Remote
+   Password, station identity and per-band calibration. Tap Back to operate.
    The installer and boot process never enable TX.
 
 If the K4 cannot confirm UTC synchronization, TX Enable briefly displays
@@ -93,7 +94,7 @@ plugin problem. They cannot fix a failure outside that plugin.
 PERMANENT UNINSTALL
 
 Removal permanently deletes the FT8/FT4 log, app login and settings.
-Export All first. Disable TX and hold FT8/FT4 in Fn. Choose Uninstall
+Export All first. Disable TX and tap SETUP on the FT8/FT4 screen. Choose Uninstall
 FT8/FT4, confirm, then keep or remove the row. Cancel is available at
 either screen. The row stays when another registered app uses it.
 Do not interrupt power during removal. The stock Globe password, keyboard
