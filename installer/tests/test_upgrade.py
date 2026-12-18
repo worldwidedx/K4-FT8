@@ -12,9 +12,10 @@ import zipfile
 
 
 HERE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(HERE / "K4-FT8"), str(HERE / "runtime")]
+sys.path[:0] = [str(HERE / "K4-FT8"), str(HERE / "runtime"), str(HERE.parent / "receiver")]
 import layout
 import offline
+import uninstall
 
 
 class Distribution(unittest.TestCase):
@@ -76,6 +77,65 @@ class Installation(unittest.TestCase):
         self.assertEqual(layout.state(0), self.before)
         self.assertEqual(list(layout.APP.parent.glob(".k4-ft8-update-*")), [])
         layout.check_install()
+
+
+class RescueUninstall(Installation):
+    def test_rescue_shared_uninstall_can_cancel_or_expire(self):
+        for answer in ("", "UNINSTALL", EOFError()):
+            with self.subTest(answer=answer), patch("builtins.input", side_effect=[answer]), \
+                    self.assertRaisesRegex(RuntimeError, "cancelled"):
+                offline.remove(layout, uninstall)
+            self.assert_intact()
+
+    def test_rescue_refuses_changed_apps_after_confirmation(self):
+        def changed(_):
+            (layout.REG.parent / "30-test.app").touch()
+            return "REMOVE FT8 ONLY"
+
+        with patch("builtins.input", side_effect=changed), self.assertRaisesRegex(RuntimeError, "apps changed"):
+            offline.remove(layout, uninstall)
+        self.assert_intact()
+
+    def test_rescue_preserves_disabled_row_and_partially_registered_winlink(self):
+        (layout.REG.parent / "20-other.app").unlink()
+        pat = layout.ROW.parent / "k4-pat/plugins/generic/libk4pat.so"
+        pat.parent.mkdir(parents=True)
+        pat.write_bytes(b"Winlink")
+        disabled = layout.ROW_DROP.with_suffix(".conf.disabled")
+        layout.ROW_DROP.rename(disabled)
+        answer = self.enterContext(patch("builtins.input", return_value="REMOVE FT8 ONLY"))
+        with patch.object(layout, "ROW_DROP", disabled), redirect_stdout(io.StringIO()) as output:
+            offline.remove(layout, uninstall)
+            answer.assert_called_once()
+            self.assertIn("Winlink", output.getvalue())
+            # Run again after FT8 removal. The disabled row still belongs to Winlink.
+            offline.remove(layout, uninstall)
+            answer.assert_called_once()
+        self.assertFalse(layout.REG.exists())
+        self.assertFalse(layout.APP.exists())
+        self.assertFalse(layout.DATA.exists())
+        self.assertFalse(layout.ROW_DROP.exists())
+        self.assertTrue(disabled.exists())
+        self.assertEqual(pat.read_bytes(), b"Winlink")
+        self.assertTrue((layout.ROW / layout.HOST).is_file())
+
+    def test_rescue_preserves_registered_app_and_shared_row(self):
+        registration = layout.REG.parent / "20-other.app"
+        with patch("builtins.input", return_value="REMOVE FT8 ONLY") as answer:
+            offline.remove(layout, uninstall)
+            answer.assert_called_once()
+        self.assertEqual(registration.read_bytes(), b"other")
+        self.assertFalse(layout.REG.exists())
+        self.assertFalse(layout.APP.exists())
+        self.assertTrue(layout.host())
+
+    def test_rescue_removes_unused_row_when_ft8_is_alone(self):
+        (layout.REG.parent / "20-other.app").unlink()
+        with patch("builtins.input", side_effect=AssertionError("Unexpected shared-app prompt")):
+            offline.remove(layout, uninstall)
+        self.assertFalse(layout.APP.exists())
+        self.assertFalse(layout.ROW.exists())
+        self.assertFalse(layout.ROW_DROP.exists())
 
 
 class Upgrade(Installation):

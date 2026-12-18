@@ -39,7 +39,7 @@ DISK = {"remote-auth", "logbook.sqlite", "logbook.sqlite-journal", "logbook.sqli
         "logbook.sqlite-shm"}
 BUSY = ("practice-tx.lock", "live-ptt-owner.json", "practice-settings.json.lock")
 WAIT = "Disable TX on both displays and finish tuning or calibration first."
-CHANGED = "FT8/FT4 files changed. Review the logbook and confirm again."
+CHANGED = "FT8/FT4 data or installed Fn apps changed. Check again before confirming removal."
 UNSAFE = "Unexpected files or permissions. Removal blocked to protect your data."
 
 
@@ -50,6 +50,31 @@ class Unavailable(Exception):
 def check(ok, message=UNSAFE):
     if not ok:
         raise Unavailable(message)
+
+
+def fn_consumers(registration):
+    """Snapshot other Fn entries and installed plug-ins, including staged apps."""
+    row = registration.parent.parent
+    consumers = {"entry:" + entry.name for entry in registration.parent.iterdir()
+                 if entry != registration}
+    # Winlink, for example, installs its library before publishing 20-pat.app.
+    for app in row.parent.glob("k4-*"):
+        if app == row or app.name == "k4-ft8":
+            continue
+        if any((app / "plugins/generic").glob("libk4*.so")):
+            consumers.add("app:" + app.name)
+    return tuple(sorted(consumers))
+
+
+def fn_app_names(consumers):
+    names = set()
+    for consumer in consumers:
+        if consumer in ("entry:20-pat.app", "app:k4-pat"):
+            names.add("Winlink")
+            continue
+        match = re.fullmatch(r"(?:entry:[0-9]{2}-([a-z0-9-]{1,48})\.app|app:k4-([a-z0-9-]{1,48}))", consumer)
+        names.add((match.group(1) or match.group(2)) if match else "another custom app")
+    return sorted(names)
 
 
 @contextlib.contextmanager

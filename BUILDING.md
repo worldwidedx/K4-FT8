@@ -79,12 +79,12 @@ to `build/plugins/generic/`. They are only suitable for a compatible host.
 
 On a native Qt 5.14 or 5.15 development system, the offscreen touchscreen
 tests exercise the Fn launcher, ribbon touch targets, and Setup navigation
-with simulated radio services. They also cover USB update confirmation and restart.
+with simulated radio services. They also cover USB updates and shared Fn row uninstall confirmation.
 
 ```sh
 export QT_QPA_PLATFORM=offscreen
 cmake -S . -B build -DK4_BUILD_TESTS=ON
-cmake --build build --target updatepage_test ribbon_test
+cmake --build build --target updatepage_test ribbon_test stockpage_test
 (cd build && ctest --output-on-failure)
 ```
 

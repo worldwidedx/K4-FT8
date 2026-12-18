@@ -21,6 +21,7 @@ BUILDS = (
     "81b1435717eb8419fb3abb9c86c03ebe96cecaa7e825307313538456b4cd706b",  # 0.1.3
     "ad488250d2faccab09538603cc815c70fb2df7e3602a34431c40b375d5ae1ca8",  # On-radio ribbon preview
     "d7f8572381d165d003faf713adf77901644e414f645eb2400c48f7e1cc85fc41",  # 0.1.4
+    "18fb8f208b53a2b1e25ec15622299b06ddf7ea5a86b0932de18e15df74b70397",  # 0.1.5
 )
 LEGACY = BUILDS[:3]
 
@@ -138,6 +139,37 @@ def bundle():
     return payload
 
 
+def remove(model, uninstall):
+    if not model.exists(model.APP):
+        if model.host() and not model.exists(model.REG) and not uninstall.fn_consumers(model.REG):
+            model.erase_row()
+            print("Empty custom Fn row removed.")
+        else:
+            print("No installed FT8/FT4 package. Other apps were left in place.")
+        return
+
+    identity = account.lookup_account()
+    model.require(identity is not None, "Missing restricted account.")
+    legacy = legacy_install(model)
+    model.check_install(legacy=legacy)
+    data = model.state(identity.pw_uid)
+    consumers = uninstall.fn_consumers(model.REG)
+    if consumers:
+        print("Other apps use the custom Fn row: " + ", ".join(uninstall.fn_app_names(consumers)))
+        print("Uninstall FT8/FT4 and its private data, removing only its button from the Fn row?")
+        print("The shared Fn row, other apps and the k4user account will stay installed.")
+        try:
+            answer = input("Type REMOVE FT8 ONLY to continue, or press Enter to cancel: ")
+        except EOFError:
+            answer = ""
+        model.require(answer == "REMOVE FT8 ONLY", "Uninstall cancelled.")
+    model.require(uninstall.fn_consumers(model.REG) == consumers,
+                  "Custom Fn apps changed. Run the uninstaller again.")
+    model.require(model.state(identity.pw_uid) == data, "FT8/FT4 data changed. Run the uninstaller again.")
+    model.erase(identity.pw_uid, data, not consumers, legacy=legacy)
+    print("FT8/FT4 removed. The shared k4user account was preserved.")
+
+
 def main():
     os.umask(0o022)
     if (not account._offline() or Path(__file__).resolve().parent != STAGE or
@@ -157,8 +189,7 @@ def main():
         if name.endswith(".py"):
             compile(data, name, "exec")
     with tempfile.TemporaryDirectory(dir=str(STAGE)) as temp:
-        # Only the manifest-checked layout module is staged, never extracted
-        # using a path from the archive.
+        # Stage only named modules from the verified USB payload.
         Path(temp, "layout.py").write_bytes(payload["layout.py"])
         sys.path.insert(0, temp)
         import layout as model
@@ -182,18 +213,10 @@ def main():
                     print("The custom Fn row remains disabled. Use --enable-ui to restore it.")
             else:
                 model.install(payload, account.ensure_account, verify_boot)
-        elif model.exists(model.APP):
-            identity = account.lookup_account()
-            model.require(identity is not None, "Missing restricted account.")
-            legacy = legacy_install(model)
-            model.check_install(legacy=legacy)
-            model.erase(identity.pw_uid, model.state(identity.pw_uid), not model.shared(), legacy=legacy)
-            print("FT8/FT4 removed. The shared k4user account was preserved.")
-        elif model.host() and not model.shared() and not model.exists(model.REG):
-            model.erase_row()
-            print("Empty custom Fn row removed.")
         else:
-            print("No installed FT8/FT4 package. Other apps were left in place.")
+            Path(temp, "uninstall.py").write_bytes(payload["uninstall.py"])
+            import uninstall
+            remove(model, uninstall)
 
 
 if __name__ == "__main__":

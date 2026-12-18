@@ -93,8 +93,9 @@ def check(uid):
     check_panels(True)
     idle(uid)
     data = m.state(uid)
-    revision = hashlib.sha256(json.dumps([data, m.shared()], sort_keys=True).encode()).hexdigest()
-    return data, revision
+    consumers = uninstall.fn_consumers(m.REG)
+    revision = hashlib.sha256(json.dumps([data, consumers], sort_keys=True).encode()).hexdigest()
+    return data, revision, consumers
 
 
 def isolate_mounts():
@@ -217,9 +218,11 @@ def serve(conn):
             if request != {"op": "prepare"}:
                 return
             m.require(not m.exists(m.PENDING), "Removal is in progress.")
-            _, stamp = check(uid)
+            _, stamp, consumers = check(uid)
             token = secrets.token_hex(24)
-            reply(ok=True, token=token, shared=m.shared())
+            names = uninstall.fn_app_names(consumers)
+            reply(ok=True, token=token, shared=bool(consumers),
+                  apps=names if len(names) <= 3 else names[:2] + ["other custom apps"])
             conn.settimeout(120)
             request = f.readline(512)
             if not request:
@@ -232,6 +235,7 @@ def serve(conn):
             with uninstall.lease(m.RUN, exclusive=True):
                 m.require(check(uid)[1] == stamp, uninstall.CHANGED)
                 if remove:
+                    m.require(not consumers, "Another app needs the custom Fn row.")
                     m.check_row_only()
                 request = stamp + (" remove" if remove else " keep")
                 fd = os.open(m.PENDING, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -406,9 +410,10 @@ def restore():
         m.require(re.fullmatch(r"[0-9a-f]{64} (keep|remove)", request), "Invalid confirmation.")
         stamp, choice = request.split()
         remove = choice == "remove"
-        data, current = check(uid)
+        data, current, consumers = check(uid)
         m.require(current == stamp, uninstall.CHANGED)
         if remove:
+            m.require(not consumers, "Another app needs the custom Fn row.")
             m.check_row_only()
         stopped = detached = False
         try:
@@ -417,6 +422,7 @@ def restore():
                 stop_app()
                 trial.ensure_receive()
                 m.check_install()
+                m.require(uninstall.fn_consumers(m.REG) == consumers, uninstall.CHANGED)
                 for path, text in [(m.REG, m.ENTRY), (m.DROP, m.UI_CONFIG)] + (
                         [(m.ROW_DROP, m.ROW_CONFIG)] if remove else []):
                     m.checked_text(path, text)
@@ -429,6 +435,7 @@ def restore():
                 trial.ensure_receive()
                 m.require(m.state(uid) == data, uninstall.CHANGED)
                 m.check_install(detached=True)
+                m.require(uninstall.fn_consumers(m.REG) == consumers, uninstall.CHANGED)
                 undo.pop_all()
         except Exception:
             if stopped:

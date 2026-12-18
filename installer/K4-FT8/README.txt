@@ -5,8 +5,8 @@ Elecraft executable is modified or replaced. The installer writes to
 the internal Linux disk and adds startup settings that load a plug-in
 into the stock display. Keep this USB drive for display recovery.
 
-Full instructions and source for v0.1.4-beta
-https://github.com/worldwidedx/K4-FT8/tree/v0.1.4-beta
+Published installers, instructions and source
+https://github.com/worldwidedx/K4-FT8/releases
 See LICENSES/NOTICE.md for third-party credits and licenses.
 
 FRONT USB UPDATES
@@ -95,13 +95,16 @@ PERMANENT UNINSTALL
 
 Removal permanently deletes the FT8/FT4 log, app login and settings.
 Export All first. Disable TX and tap SETUP on the FT8/FT4 screen. Choose Uninstall
-FT8/FT4, confirm, then keep or remove the row. Cancel is available at
-either screen. The row stays when another registered app uses it.
+FT8/FT4. If Winlink or another app uses the row, confirm "Uninstall FT8/FT4
+only?" to remove FT8/FT4, its private data and its own Fn button. The other
+app keeps its button and the row. If FT8/FT4 is the only Fn app, choose
+Keep Fn Row or Remove Fn Row. Cancel is available on either screen.
 Do not interrupt power during removal. The stock Globe password, keyboard
 and MIDI mapper, USB exports and shared locked account are preserved.
 
 To uninstall from SystemRescue even when the display is unavailable, use
-the command below. It deletes FT8/FT4 data and removes an empty Fn row.
-It requires a separate typed confirmation.
+the command below. It deletes FT8/FT4 data and removes an unused Fn row.
+If another app uses the row, type REMOVE FT8 ONLY when prompted to keep
+the row and uninstall FT8/FT4. Press Enter at that prompt to cancel.
 
    bash /run/archiso/bootmnt/K4-FT8/Install-K4-FT8 --uninstall

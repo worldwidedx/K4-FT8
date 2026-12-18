@@ -13,7 +13,7 @@ if __package__:
 else:
     import layout
 
-VERSION = 'v0.1.4-beta'
+VERSION = 'v0.1.5-beta'
 PUBLIC_KEY = bytes.fromhex('f5314fe430e2ca2578c7df9786b2490674431e3794e5be9535ce520b7e45e056')
 MAX_ZIP = 8 * 1024 * 1024
 MAX_TAR = 16 * 1024 * 1024

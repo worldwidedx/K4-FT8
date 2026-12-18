@@ -114,7 +114,8 @@ echo
 operation=$action
 if [[ $action == uninstall ]]; then
     echo "WARNING: permanently remove FT8/FT4 from $dev."
-    echo "The custom Fn row will be removed unless another registered app uses it."
+    echo "If another app uses the custom Fn row, you will be asked to remove FT8/FT4 only."
+    echo "Otherwise the empty Fn row will be removed. The shared k4user account stays installed."
     echo "This deletes the app's internal logbook, saved app login, settings, ALLCALL and support files."
     echo "Your K4 Globe password, USB exports and MIDI/keyboard mapper stay unchanged."
     echo "To keep the log, cancel and export it before continuing."

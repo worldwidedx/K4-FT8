@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QStringList>
 #include <QtCore/QTimer>
 #include <QtGui/QHideEvent>
 #include <QtGui/QKeyEvent>
@@ -42,8 +44,8 @@ public:
         exportHint = label("To keep your contacts, open Logbook and tap Export All before continuing.",
                            "k4StockExport");
         exportHint->setStyleSheet("font:bold 18px sans-serif;color:#ffd08d;");
-        keep = label("Both displays will restart. Your K4 settings, Globe password, other apps and USB "
-                     "exports stay intact.","k4StockKeep");
+        keep = label("Both displays will restart. The shared k4user account, other apps, K4 settings, "
+                     "Globe password and USB exports stay on the radio or drive.","k4StockKeep");
         const auto button = [&](const QString &text, const QString &name) {
             auto *b = new QPushButton(text,this);
             b->setObjectName(name);
@@ -69,7 +71,7 @@ public:
             options->addWidget(b,row,0);
             options->addWidget(detail,row,1);
             if (remove) { removeButton=b; removeDetail=detail; }
-            else keepDetail=detail;
+            else { keepButton=b; keepDetail=detail; }
             connect(b,&QPushButton::clicked,this,[this,remove] { submit(remove); });
         };
         addChoice(0,"Keep Fn Row","k4StockKeepRow",
@@ -99,7 +101,7 @@ public:
         connect(retry,&QPushButton::clicked,this,[this] { prepare(); });
         connect(confirm,&QPushButton::clicked,this,[this] {
             if (!isVisible() || phase!=Ready || token.isEmpty() || !socket) return;
-            updateState(ChooseRow, shared ? "Keep Fn Row uninstalls FT8/FT4 and deletes its data. Cancel keeps everything."
+            updateState(ChooseRow, shared ? "This deletes the FT8/FT4 app, logbook, saved login and settings."
                                          : "Either choice uninstalls FT8/FT4 and permanently deletes its data. Cancel keeps everything.");
             cancel->setFocus();
         });
@@ -160,7 +162,7 @@ private:
         confirm->setEnabled(phase==Ready);
         confirm->setVisible(!choosing && !busy());
         retry->setVisible(phase==Failed);
-        title->setText(choosing ? (shared ? "Other apps use the Fn row" : "Also remove the custom Fn row?") :
+        title->setText(choosing ? (shared ? "Uninstall FT8/FT4 only?" : "Also remove the custom Fn row?") :
                        busy() ? "Removal requested" : "Are you sure?");
         warning->setVisible(!busy() && !choosing);
         exportHint->setVisible(!busy() && !choosing);
@@ -214,11 +216,17 @@ private:
         }
         if (phase==Checking) {
             shared=response.value("shared").toBool();
-            removeButton->setEnabled(!shared);
-            removeDetail->setText(shared ? "Unavailable while other apps use the row."
-                                         : "Remove the extra row and restore the stock Fn menu.");
-            keepDetail->setText(shared ? "Keep the extra row and its other apps."
-                                       : "Leave the extra row available for other apps. It will be empty for now.");
+            removeButton->setVisible(!shared);
+            removeDetail->setVisible(!shared);
+            keepButton->setText(shared ? "Uninstall FT8/FT4" : "Keep Fn Row");
+            QStringList apps;
+            for (const auto &app : response.value("apps").toArray()) {
+                if (!app.toString().isEmpty()) apps.append(app.toString());
+            }
+            const QString otherApps = apps.isEmpty() ? QStringLiteral("other custom apps") : apps.join(", ");
+            keepDetail->setText(shared
+                ? QString("Remove the FT8/FT4 button. Keep the Fn row for %1 and preserve the shared k4user account.").arg(otherApps)
+                : QStringLiteral("Leave the extra row available for other apps. It will be empty for now."));
             token = response.value("token").toString();
             if (!QRegularExpression("^[0-9a-f]{48}\\z").match(token).hasMatch() ||
                 socket->bytesAvailable()) {
@@ -226,8 +234,9 @@ private:
                 return;
             }
             timer.start(120000);
-            updateState(Ready,"Next, choose whether to keep the custom Fn row. Reinstalling the app "
-                              "will not recover deleted data.");
+            updateState(Ready, shared
+                ? QString("The Fn row is shared with %1. Only the FT8/FT4 app and its button can be removed.").arg(otherApps)
+                : QStringLiteral("Next, choose whether to keep the custom Fn row. Reinstalling the app will not recover deleted data."));
         } else if (phase==Waiting) {
             closeRequest();
             updateState(Accepted,removeRow ? "Restoring the stock Fn menu. Please wait for both displays."
@@ -269,7 +278,7 @@ private:
     QLabel *title,*status,*warning,*exportHint,*keep;
     QWidget *choices;
     bool removeRow = false, shared = false;
-    QPushButton *removeButton;
+    QPushButton *removeButton, *keepButton;
     QLabel *removeDetail, *keepDetail;
     QLocalSocket *socket = nullptr;
     QTimer timer;
