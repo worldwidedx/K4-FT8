@@ -203,7 +203,8 @@ def request_update(conn, f, reply, uid):
 def serve(conn):
     if peer_uid(conn) != 0:
         return
-    uid = pwd.getpwnam("k4user").pw_uid
+    account = pwd.getpwnam("k4user")
+    uid = account.pw_uid
 
     def reply(**body):
         conn.sendall(json.dumps(body).encode("ascii") + b"\n")
@@ -221,16 +222,22 @@ def serve(conn):
             _, stamp, consumers = check(uid)
             token = secrets.token_hex(24)
             names = uninstall.fn_app_names(consumers)
+            if len(names) > 3:
+                names = names[:2] + ["other custom apps"]
+            reason = ("Keep k4user for " + ", ".join(names) + "." if consumers else
+                      uninstall.account_removal_reason(m.REG, uid, account.pw_gid))
             reply(ok=True, token=token, shared=bool(consumers),
-                  apps=names if len(names) <= 3 else names[:2] + ["other custom apps"])
+                  account_removable=not reason, account_reason=reason, apps=names)
             conn.settimeout(120)
             request = f.readline(512)
             if not request:
                 return
             body = json.loads(request)
-            m.require(isinstance(body, dict) and set(body) == {"op","token","remove_row"} and
+            required = {"op", "token", "remove_row"}
+            m.require(isinstance(body, dict) and set(body) in (required, required | {"remove_user"}) and
                       body["op"] == "restore" and body["token"] == token and
-                      type(body["remove_row"]) is bool, "Invalid confirmation.")
+                      type(body["remove_row"]) is bool and type(body.get("remove_user", False)) is bool,
+                      "Invalid confirmation.")
             remove = body["remove_row"]
             with uninstall.lease(m.RUN, exclusive=True):
                 m.require(check(uid)[1] == stamp, uninstall.CHANGED)
@@ -238,6 +245,12 @@ def serve(conn):
                     m.require(not consumers, "Another app needs the custom Fn row.")
                     m.check_row_only()
                 request = stamp + (" remove" if remove else " keep")
+                if body.get("remove_user"):
+                    m.require(not consumers, "Another custom app may still need k4user.")
+                    m.require(not reason, reason)
+                    reason = uninstall.account_removal_reason(m.REG, uid, account.pw_gid, full=True)
+                    m.require(not reason, reason)
+                    request += f" account {uid} {account.pw_gid}"
                 fd = os.open(m.PENDING, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 try:
                     with os.fdopen(fd, "w") as out:
@@ -402,13 +415,21 @@ def apply_update():
 
 def restore():
     time.sleep(.8)
-    uid = pwd.getpwnam("k4user").pw_uid
+    account = pwd.getpwnam("k4user")
+    uid = account.pw_uid
     marker = m.trusted(m.PENDING)
     m.require(marker.st_mode & 0o077 == 0, "Invalid confirmation.")
     try:
         request = m.PENDING.read_text()
-        m.require(re.fullmatch(r"[0-9a-f]{64} (keep|remove)", request), "Invalid confirmation.")
-        stamp, choice = request.split()
+        match = re.fullmatch(r"([0-9a-f]{64}) (keep|remove)(?: account (\d+) (\d+))?", request)
+        m.require(match, "Invalid confirmation.")
+        stamp, choice, confirmed_uid, confirmed_gid = match.groups()
+        remove_user = confirmed_uid is not None
+        if remove_user:
+            m.require((int(confirmed_uid), int(confirmed_gid)) == (uid, account.pw_gid),
+                      "The k4user account changed. Check again before uninstalling.")
+            reason = uninstall.account_removal_reason(m.REG, uid, account.pw_gid, full=True)
+            m.require(not reason, reason)
         remove = choice == "remove"
         data, current, consumers = check(uid)
         m.require(current == stamp, uninstall.CHANGED)
@@ -446,6 +467,9 @@ def restore():
             raise
         m.erase(uid, data, remove, detached=True)
         control("daemon-reload")
+        if remove_user:
+            reason = uninstall.remove_account(m.REG, uid, account.pw_gid)
+            print(reason or "Removed k4user and its private group.", flush=True)
     finally:
         if m.exists(m.PENDING) and os.path.samestat(m.PENDING.lstat(), marker):
             m.PENDING.unlink()

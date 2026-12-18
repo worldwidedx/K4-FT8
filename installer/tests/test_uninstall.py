@@ -22,7 +22,9 @@ class Uninstall(test_upgrade.Installation):
         self.other = layout.ROW / "apps.d/20-other.app"
         self.winlink = layout.ROW / "apps.d/20-pat.app"
         self.winlink.write_bytes(b"/opt/k4-pat/plugins/generic/libk4pat.so k4pat\n")
-        self.enterContext(patch.object(admin.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=0)))
+        self.account = self.enterContext(patch.object(admin.pwd, "getpwnam",
+                                            return_value=SimpleNamespace(pw_uid=0, pw_gid=0)))
+        self.delete_account = self.enterContext(patch.object(admin.uninstall, "remove_account", return_value=""))
         self.enterContext(patch.object(admin.uninstall, "lease", side_effect=lambda *a, **k: nullcontext()))
         self.enterContext(patch.object(admin.time, "sleep"))
         self.enterContext(patch.object(admin.trial, "ensure_receive"))
@@ -33,7 +35,7 @@ class Uninstall(test_upgrade.Installation):
         self.control = self.enterContext(patch.object(admin, "control"))
         self.launch = self.enterContext(patch.object(admin.subprocess, "run"))
 
-    def request(self, remove=None, after_prepare=None):
+    def request(self, remove=None, after_prepare=None, remove_user=None):
         client, server = socket.socketpair()
         with client, server, ThreadPoolExecutor(max_workers=1) as pool:
             client.settimeout(3)
@@ -48,6 +50,8 @@ class Uninstall(test_upgrade.Installation):
                     if remove is None:
                         return ready, None
                     command = {"op": "restore", "token": ready["token"], "remove_row": remove}
+                    if remove_user is not None:
+                        command["remove_user"] = remove_user
                     client.sendall(json.dumps(command).encode() + b"\n")
                     return ready, json.loads(replies.readline())
             finally:
@@ -56,6 +60,7 @@ class Uninstall(test_upgrade.Installation):
 
     def assert_cancelled(self):
         self.launch.assert_not_called()
+        self.delete_account.assert_not_called()
         self.stop.assert_not_called()
         self.assertFalse(layout.PENDING.exists())
         self.assert_intact()
@@ -75,6 +80,7 @@ class Uninstall(test_upgrade.Installation):
         self.assertIn("Winlink", ready["apps"])
         self.assertTrue(reply["ok"], reply)
         admin.restore()
+        self.delete_account.assert_not_called()
         self.assertTrue(layout.host())
         self.assertEqual(previous, {p: (p.stat().st_ino, p.read_bytes()) for p in paths})
         for path in (layout.APP, layout.REG, layout.DROP, layout.DATA, layout.PANEL, layout.PENDING):
@@ -148,3 +154,55 @@ class Uninstall(test_upgrade.Installation):
         self.assertEqual(settings.read_bytes(), b"active mapper")
         self.launch.assert_called_once()
         self.assertEqual(self.launch.call_args.args[0][0], "/usr/bin/systemd-run")
+
+    def test_eligible_account_kept_by_default(self):
+        self.winlink.unlink()
+        self.other.unlink()
+        with patch.object(admin.uninstall, "account_removal_reason", return_value=""):
+            ready, reply = self.request(True)
+            self.assertTrue(ready["account_removable"])
+            self.assertTrue(reply["ok"], reply)
+            admin.restore()
+        self.delete_account.assert_not_called()
+
+    def test_opt_in_removes_account_after_ft8_even_if_row_kept(self):
+        self.winlink.unlink()
+        self.other.unlink()
+        def delete(registration, uid, gid):
+            self.assertEqual((registration, uid, gid), (layout.REG, 0, 0))
+            self.assertFalse(layout.APP.exists())
+            self.assertFalse(layout.DATA.exists())
+            self.assertTrue(layout.host())
+            return ""
+        self.delete_account.side_effect = delete
+        with patch.object(admin.uninstall, "account_removal_reason", return_value=""):
+            _, reply = self.request(False, remove_user=True)
+            self.assertTrue(reply["ok"], reply)
+            admin.restore()
+        self.delete_account.assert_called_once()
+
+    def test_forged_or_stale_account_choice_cannot_authorize_deletion(self):
+        self.winlink.unlink()
+        self.other.unlink()
+        for checks, choice in ((["Winlink uses k4user."], True), (["", "Mapper installed."], True),
+                               ([""], "yes")):
+            with self.subTest(checks=checks), patch.object(admin.uninstall, "account_removal_reason",
+                                                           side_effect=checks):
+                ready, reply = self.request(False, remove_user=choice)
+                self.assertEqual(ready["account_removable"], not checks[0])
+                self.assertFalse(reply["ok"], reply)
+                self.assert_cancelled()
+
+    def test_worker_rejects_changed_account_before_erasing_ft8(self):
+        self.winlink.unlink()
+        self.other.unlink()
+        with patch.object(admin.uninstall, "account_removal_reason", return_value=""):
+            _, reply = self.request(True, remove_user=True)
+            self.assertTrue(reply["ok"], reply)
+            self.account.return_value = SimpleNamespace(pw_uid=123, pw_gid=456)
+            with self.assertRaisesRegex(RuntimeError, "account changed"):
+                admin.restore()
+        self.stop.assert_not_called()
+        self.delete_account.assert_not_called()
+        self.assertFalse(layout.PENDING.exists())
+        self.assert_intact()

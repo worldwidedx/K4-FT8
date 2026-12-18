@@ -7,10 +7,12 @@ phase can remove the app's own logbook and saved login.
 import asyncio
 import contextlib
 import fcntl
+import grp
 import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import secrets
 import stat
@@ -55,7 +57,13 @@ def check(ok, message=UNSAFE):
 def fn_consumers(registration):
     """Snapshot other Fn entries and installed plug-ins, including staged apps."""
     row = registration.parent.parent
-    consumers = {"entry:" + entry.name for entry in registration.parent.iterdir()
+    try:
+        entries = list(registration.parent.iterdir())
+    except FileNotFoundError:
+        if os.path.lexists(row):
+            raise
+        entries = []  # The optional empty row was removed with FT8.
+    consumers = {"entry:" + entry.name for entry in entries
                  if entry != registration}
     # Winlink, for example, installs its library before publishing 20-pat.app.
     for app in row.parent.glob("k4-*"):
@@ -75,6 +83,194 @@ def fn_app_names(consumers):
         match = re.fullmatch(r"(?:entry:[0-9]{2}-([a-z0-9-]{1,48})\.app|app:k4-([a-z0-9-]{1,48}))", consumer)
         names.add((match.group(1) or match.group(2)) if match else "another custom app")
     return sorted(names)
+
+
+def _account_identity(uid, gid):
+    user = pwd.getpwnam("k4user")
+    group = grp.getgrnam("k4user")
+    if (uid <= 0 or gid <= 0 or user.pw_name != "k4user" or group.gr_name != "k4user"
+            or (user.pw_uid, user.pw_gid) != (uid, gid) or group.gr_gid != gid
+            or user.pw_shell not in ("/bin/false", "/usr/bin/false", "/sbin/nologin", "/usr/sbin/nologin")
+            or user.pw_dir != "/nonexistent"):
+        return "k4user has a shared home or a different account configuration."
+    if (group.gr_mem or set(os.getgrouplist("k4user", gid)) != {gid}
+            or any(p.pw_name != "k4user" and (p.pw_uid == uid or p.pw_gid == gid) for p in pwd.getpwall())
+            or any(g.gr_name != "k4user" and g.gr_gid == gid for g in grp.getgrall())):
+        return "Another user or group shares the k4user identity."
+    status = subprocess.run(["/usr/bin/passwd", "-S", "k4user"], env=dict(os.environ, LC_ALL="C"),
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5)
+    if status.stdout.split()[:2] not in ([b"k4user", b"L"], [b"k4user", b"LK"]):
+        return "The k4user account is not locked."
+    return ""
+
+
+def _account_configs(root):
+    for file in ("etc/crontab", "etc/fstab"):
+        yield root / file
+    units = root / "etc/systemd/system"
+    ours = set()
+    for name in ("k4-ft8-rx.service", "k4-ft8-tx.service", "k4-ft8-usb.socket"):
+        ours.add(units / name)
+        wants = "sockets.target.wants" if name.endswith(".socket") else "multi-user.target.wants"
+        ours.add(units / wants / name)
+    def failed(error):
+        raise error
+    visited = set()
+    for base in ("etc/systemd", "run/systemd/system", "usr/local/lib/systemd/system",
+                 "lib/systemd/system", "usr/lib/systemd/system", "usr/lib/systemd/user",
+                 "etc/cron.d", "etc/cron.daily", "etc/cron.weekly", "etc/cron.monthly", "etc/cron.hourly",
+                 "etc/init.d", "etc/udev/rules.d", "etc/tmpfiles.d", "usr/lib/tmpfiles.d",
+                 "etc/sudoers.d", "etc/default"):
+        folder = root / base
+        if not folder.exists() or folder.resolve() in visited:
+            continue
+        visited.add(folder.resolve())
+        for directory, _, files in os.walk(folder, onerror=failed):
+            for name in files:
+                file = Path(directory, name)
+                if file not in ours:
+                    yield file
+
+
+def _unit_uses_account(root, uid, gid):
+    user = str(uid).encode()
+    group = str(gid).encode()
+    numeric = {b"User": user, b"SocketUser": user, b"Group": group, b"SocketGroup": group,
+               b"SupplementaryGroups": group}
+    reference = re.compile(rb"(?<![\w-])(?:k4user|uid=" + user + rb"|gid=" + group + rb")(?![\w-])")
+    for file in _account_configs(root):
+        if not file.is_file():  # Includes units explicitly masked with /dev/null.
+            continue
+        if file.stat().st_size > 2 * 1024 * 1024:
+            raise ValueError("Unrecognized system configuration file")
+        for line in file.read_bytes().replace(b"\\\n", b" ").splitlines():
+            line = line.strip()
+            if not line or line[:1] in (b"#", b";"):
+                continue
+            if reference.search(line):
+                return True
+            key, _, value = line.partition(b"=")
+            if numeric.get(key.strip()) in value.replace(b'"', b"").replace(b"'", b"").split():
+                return True
+    return False
+
+
+def _process_uses_account(proc, uid, gid, after_uninstall):
+    for child in proc.iterdir():
+        if not child.name.isdecimal():
+            continue
+        try:
+            fields = dict(line.split(":", 1) for line in (child / "status").read_text().splitlines() if ":" in line)
+            if (str(uid) not in fields["Uid"].split() and str(gid) not in fields["Gid"].split()
+                    and str(gid) not in fields["Groups"].split()):
+                continue
+            if not after_uninstall:
+                # Cgroup membership also covers the codecs spawned by the services.
+                paths = [s.split(":", 2)[2] for s in (child / "cgroup").read_text().splitlines()]
+                if any(p in ("/system.slice/k4-ft8-rx.service", "/system.slice/k4-ft8-tx.service") for p in paths):
+                    continue
+            return True
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # The process exited between enumeration and inspection.
+    return False
+
+
+def _owns_other_files(root, uid, gid, after_uninstall, offline):
+    # Use native find to scan ownership on the K4's internal filesystem.
+    # Include the volatile directories on a running K4, never the rescue OS.
+    starts = [root]
+    for name in ("var", "var/local", "opt", "etc", "usr", "home", "tmp", "run"):
+        path = root / name
+        if path.exists() and path.stat().st_dev != path.parent.stat().st_dev and not (offline and name == "run"):
+            starts.append(path)
+    prune = ["proc", "sys", "dev", "mnt", "media"]
+    if offline:
+        prune.append("run")
+    if not after_uninstall:
+        prune.extend(("var/local/k4-ft8", "var/local/k4-ft8-panel", "run/k4-ft8-test", "run/k4-ft8-usb.sock"))
+    expression = []
+    for name in prune:
+        if expression:
+            expression.append("-o")
+        expression.extend(("-path", str(root / name)))
+    result = subprocess.run(["/usr/bin/find", *map(str, starts), "-xdev", "(", *expression, ")", "-prune", "-o",
+                             "(", "-uid", str(uid), "-o", "-gid", str(gid), ")", "-print", "-quit"],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=30)
+    return bool(result.stdout)
+
+
+def _removal_reason(registration, uid, gid, offline, full, after_uninstall):
+    # Resolve all target paths from the verified installation's registration.
+    root = registration.parents[3]
+    consumers = fn_consumers(registration)
+    units = root / "etc/systemd/system"
+    if (consumers or os.path.lexists(root / "opt/k4-pat") or os.path.lexists(root / "var/local/k4-pat")
+            or any(units.glob("run-k4pat*.*"))):
+        apps = ", ".join(fn_app_names(consumers)) or "Winlink"
+        return "Keep k4user for " + apps + "."
+    if (any(units.glob("run-k4mapperusb.*")) or
+            any(os.path.lexists(root / p) for p in ("opt/k4-user-mapper", "var/lib/systemd/linger/k4user",
+                                                    "var/spool/cron/crontabs/k4user"))):
+        return "A mapper installation, user service or scheduled task uses k4user."
+    if os.path.lexists(root / "nonexistent"):
+        return "The k4user home directory exists."
+    reason = _account_identity(uid, gid)
+    if reason:
+        return reason
+    for name in ("userdel", "groupdel"):
+        path = root / "usr/sbin" / name
+        mode = path.stat()
+        if (not stat.S_ISREG(mode.st_mode) or mode.st_uid != 0 or mode.st_mode & 0o022
+                or not os.access(path, os.X_OK)):
+            return "The tools for removing the account are unavailable."
+    if not full:
+        return ""
+    if _unit_uses_account(root, uid, gid):
+        return "Another service uses k4user or its group."
+    if not offline and _process_uses_account(root / "proc", uid, gid, after_uninstall):
+        return "Another process uses k4user or its group."
+    if _owns_other_files(root, uid, gid, after_uninstall, offline):
+        return "Other files belong to k4user or its group."
+    return ""
+
+
+def account_removal_reason(registration, uid, gid, *, full=False, offline=False):
+    """Empty only when this locked identity can be offered for removal."""
+    try:
+        return _removal_reason(registration, uid, gid, offline, full, False)
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        return "Could not verify exclusive use of k4user."
+
+
+def remove_account(registration, uid, gid, *, offline=False):
+    """Called only after FT8 is uninstalled and the operator opted in."""
+    try:
+        reason = _removal_reason(registration, uid, gid, offline, True, True)
+        if not reason:
+            # A new package or replacement account could appear during the disk scan.
+            reason = _removal_reason(registration, uid, gid, offline, False, True)
+        if reason:
+            return reason
+        tools = registration.parents[3] / "usr/sbin"
+        subprocess.run([str(tools / "userdel"), "k4user"], stdin=subprocess.DEVNULL, check=True, timeout=10)
+        try:
+            pwd.getpwnam("k4user")
+        except KeyError:
+            pass
+        else:
+            return "The k4user account is still present."
+        # Debian usually removes the private group as part of userdel.
+        try:
+            group = grp.getgrnam("k4user")
+        except KeyError:
+            return ""
+        if (group.gr_gid != gid or group.gr_mem or
+                any(p.pw_name == "k4user" or p.pw_gid == gid for p in pwd.getpwall())):
+            return "k4user removed. The shared group was kept."
+        subprocess.run([str(tools / "groupdel"), "k4user"], stdin=subprocess.DEVNULL, check=True, timeout=10)
+        return ""
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        return "Could not verify k4user account removal."
 
 
 @contextlib.contextmanager

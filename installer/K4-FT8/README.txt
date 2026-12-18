@@ -99,12 +99,17 @@ FT8/FT4. If Winlink or another app uses the row, confirm "Uninstall FT8/FT4
 only?" to remove FT8/FT4, its private data and its own Fn button. The other
 app keeps its button and the row. If FT8/FT4 is the only Fn app, choose
 Keep Fn Row or Remove Fn Row. Cancel is available on either screen.
+The "Remove k4user" checkbox starts unchecked. Select it to remove
+the unused locked account as part of uninstalling FT8/FT4. Winlink, the
+keyboard/MIDI mapper or another account dependency keeps k4user in place.
 Do not interrupt power during removal. The stock Globe password, keyboard
-and MIDI mapper, USB exports and shared locked account are preserved.
+and MIDI mapper, and USB exports are preserved.
 
 To uninstall from SystemRescue even when the display is unavailable, use
 the command below. It deletes FT8/FT4 data and removes an unused Fn row.
 If another app uses the row, type REMOVE FT8 ONLY when prompted to keep
 the row and uninstall FT8/FT4. Press Enter at that prompt to cancel.
+If account removal is available, the USB installer asks a separate
+yes/no question. Press Enter to keep k4user.
 
    bash /run/archiso/bootmnt/K4-FT8/Install-K4-FT8 --uninstall

@@ -2,9 +2,9 @@
 
 **Operate FT8 and FT4 directly from your Elecraft K4 touchscreen.** Open **Fn → FT8/FT4** to see the waterfall, decode signals, answer a CQ and log contacts. Once installed, the app runs on the K4’s internal processor. You can operate with the touchscreen or a mouse, without a separate computer or USB audio cable.
 
-**[Download v0.1.5-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.5-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.5-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.5-beta)
+**[Download v0.1.6-beta](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.6-beta/K4-FT8-Install.zip)** · [SHA-256 checksum](https://github.com/worldwidedx/K4-FT8/releases/download/v0.1.6-beta/K4-FT8-Install.zip.sha256) · [Screenshots](#on-the-k4-screen) · [Updating](#updating-an-existing-installation) · [Installation](#installation) · [Recovery](#removal-and-recovery) · [Release notes](https://github.com/worldwidedx/K4-FT8/releases/tag/v0.1.6-beta)
 
-**New in v0.1.5-beta** — When Winlink or another custom app uses the Fn row, uninstalling FT8/FT4 asks for confirmation to remove only FT8/FT4, its data and its own Fn button. Both the touchscreen and USB uninstallers preserve the shared row and the locked `k4user` account.
+**New in v0.1.6-beta** — FT8/FT4 uninstall now has a **Remove k4user** checkbox. It starts unchecked. If Winlink, the keyboard/MIDI mapper or another app needs the account, the uninstaller keeps it. When the Fn row is shared, uninstall removes FT8/FT4, its data and its own button. This beta replaces v0.1.5-beta and supports an in-place update from that version.
 
 To upgrade from **v0.1.3-beta or later**, use **Update from Front USB**. For **v0.1.2-beta or earlier**, use the bootable SystemRescue USB. [Update instructions](#updating-an-existing-installation)
 
@@ -127,7 +127,7 @@ With live transmission enabled, selecting a reply can start it immediately. **Ha
 
 **From the touchscreen** — Return to receive and turn TX off. Tap **SETUP → Uninstall FT8/FT4**. If Winlink or another app uses the custom Fn row, Setup names the other app and asks **Uninstall FT8/FT4 only?** Confirm to remove FT8/FT4, its private data and its own Fn button, or tap **Cancel**. If FT8/FT4 is the only Fn app, you can choose **Keep Fn Row** or **Remove Fn Row**. Both displays restart during removal.
 
-Uninstall permanently deletes the app, its internal log, saved app login, settings, calibrations and station files. It preserves the K4 globe password, exported logs, the keyboard/MIDI mapper and the shared locked `k4user` account.
+Uninstall permanently deletes the app, its internal log, saved app login, settings, calibrations and station files. It preserves the K4 globe password, exported logs and the keyboard/MIDI mapper. The **Remove k4user** checkbox starts unchecked. Select it to remove the unused locked service account and its private group along with FT8/FT4. Winlink, the mapper or another account dependency prevents removal of `k4user`.
 
 **If the display fails to start** — Boot the SystemRescue stick again. To restore the stock Fn menu while preserving the log, settings and installed services, run this command and follow the disk confirmation prompts.
 
@@ -141,4 +141,4 @@ This disables **all** custom Fn buttons across reboots. Use the same command wit
 
 [Build and test instructions](BUILDING.md) · [Installer details](installer/README.md) · [Shared Fn row](FN-ROW.md) · [Third-party notices and licenses](LICENSES/NOTICE.md)
 
-K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.5-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.
+K4-FT8 uses work from QK4 Mobile, WSJT-X, ft8_lib and KISS FFT. The [matching source archive](https://github.com/worldwidedx/K4-FT8/archive/refs/tags/v0.1.6-beta.zip) includes the codec sources and build scripts. This repository is published for reading and downloading. Public pull requests and issues are disabled.

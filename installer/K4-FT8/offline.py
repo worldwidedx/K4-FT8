@@ -22,6 +22,7 @@ BUILDS = (
     "ad488250d2faccab09538603cc815c70fb2df7e3602a34431c40b375d5ae1ca8",  # On-radio ribbon preview
     "d7f8572381d165d003faf713adf77901644e414f645eb2400c48f7e1cc85fc41",  # 0.1.4
     "18fb8f208b53a2b1e25ec15622299b06ddf7ea5a86b0932de18e15df74b70397",  # 0.1.5
+    "9e7a99b778afb300678884f5306754161a21919336cf300c6cff53324c07fc67",  # 0.1.6
 )
 LEGACY = BUILDS[:3]
 
@@ -152,8 +153,10 @@ def remove(model, uninstall):
     model.require(identity is not None, "Missing restricted account.")
     legacy = legacy_install(model)
     model.check_install(legacy=legacy)
-    data = model.state(identity.pw_uid)
+    uid, gid = identity.pw_uid, identity.pw_gid
+    data = model.state(uid)
     consumers = uninstall.fn_consumers(model.REG)
+    remove_user = False
     if consumers:
         print("Other apps use the custom Fn row: " + ", ".join(uninstall.fn_app_names(consumers)))
         print("Uninstall FT8/FT4 and its private data, removing only its button from the Fn row?")
@@ -163,11 +166,30 @@ def remove(model, uninstall):
         except EOFError:
             answer = ""
         model.require(answer == "REMOVE FT8 ONLY", "Uninstall cancelled.")
+    else:
+        reason = uninstall.account_removal_reason(model.REG, uid, gid, offline=True)
+        if reason:
+            print("Keeping k4user. " + reason)
+        else:
+            try:
+                answer = input("Also remove the unused k4user account and its private group? [y/N] ").strip().lower()
+            except EOFError:
+                raise RuntimeError("Uninstall cancelled.")
+            model.require(answer in ("", "n", "no", "y", "yes"), "Uninstall cancelled.")
+            remove_user = answer in ("y", "yes")
     model.require(uninstall.fn_consumers(model.REG) == consumers,
                   "Custom Fn apps changed. Run the uninstaller again.")
-    model.require(model.state(identity.pw_uid) == data, "FT8/FT4 data changed. Run the uninstaller again.")
-    model.erase(identity.pw_uid, data, not consumers, legacy=legacy)
-    print("FT8/FT4 removed. The shared k4user account was preserved.")
+    if remove_user:
+        reason = uninstall.account_removal_reason(model.REG, uid, gid, offline=True, full=True)
+        model.require(not reason, "Account removal is no longer available. " + reason)
+    model.require(model.state(uid) == data, "FT8/FT4 data changed. Run the uninstaller again.")
+    model.erase(uid, data, not consumers, legacy=legacy)
+    print("FT8/FT4 removed.")
+    if remove_user:
+        reason = uninstall.remove_account(model.REG, uid, gid, offline=True)
+        print(reason or "The unused k4user account and its private group were removed.")
+    else:
+        print("The shared k4user account was preserved.")
 
 
 def main():

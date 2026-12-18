@@ -10,6 +10,7 @@
 #include <QtGui/QKeyEvent>
 #include <QtGui/QShowEvent>
 #include <QtNetwork/QLocalSocket>
+#include <QtWidgets/QCheckBox>
 #include <QtWidgets/QGridLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPushButton>
@@ -44,8 +45,8 @@ public:
         exportHint = label("To keep your contacts, open Logbook and tap Export All before continuing.",
                            "k4StockExport");
         exportHint->setStyleSheet("font:bold 18px sans-serif;color:#ffd08d;");
-        keep = label("Both displays will restart. The shared k4user account, other apps, K4 settings, "
-                     "Globe password and USB exports stay on the radio or drive.","k4StockKeep");
+        keep = label("Both displays will restart. Other apps, K4 settings, the Globe password and USB "
+                     "exports stay on the radio or drive.","k4StockKeep");
         const auto button = [&](const QString &text, const QString &name) {
             auto *b = new QPushButton(text,this);
             b->setObjectName(name);
@@ -59,7 +60,16 @@ public:
         auto *options = new QGridLayout(choices);
         options->setContentsMargins(0,0,0,0);
         options->setHorizontalSpacing(20);
-        options->setVerticalSpacing(26);
+        options->setVerticalSpacing(16);
+        removeUser = new QCheckBox("Remove k4user",choices);
+        removeUser->setObjectName("k4StockRemoveUser");
+        removeUser->setMinimumHeight(48);
+        accountDetail = new QLabel(choices);
+        accountDetail->setObjectName("k4StockAccountDetail");
+        accountDetail->setWordWrap(true);
+        accountDetail->setTextFormat(Qt::PlainText);
+        options->addWidget(removeUser,0,0);
+        options->addWidget(accountDetail,0,1);
         const auto addChoice = [&](int row, const QString &text, const QString &name,
                                    const QString &description, bool remove) {
             auto *b = button(text,name);
@@ -74,9 +84,9 @@ public:
             else { keepButton=b; keepDetail=detail; }
             connect(b,&QPushButton::clicked,this,[this,remove] { submit(remove); });
         };
-        addChoice(0,"Keep Fn Row","k4StockKeepRow",
+        addChoice(1,"Keep Fn Row","k4StockKeepRow",
                   "Leave the extra row available for other apps. It will be empty for now.",false);
-        addChoice(1,"Remove Fn Row","k4StockRemoveRow",
+        addChoice(2,"Remove Fn Row","k4StockRemoveRow",
                   "Remove the extra row and restore the stock Fn menu.",true);
         options->setColumnStretch(1,1);
         layout->addWidget(choices);
@@ -146,10 +156,13 @@ private:
     {
         if (!isVisible() || phase!=ChooseRow || token.isEmpty() || !socket || (shared && remove)) return;
         removeRow = remove;
-        const QJsonObject command{{"op","restore"},{"token",token},{"remove_row",removeRow}};
+        QJsonObject command{{"op","restore"},{"token",token},{"remove_row",removeRow}};
+        const bool eraseUser = removeUser->isVisible() && removeUser->isEnabled() && removeUser->isChecked();
+        if (eraseUser)
+            command.insert("remove_user",true);
         token.clear();
         updateState(Waiting,"Requesting removal…");
-        timer.start(15000);
+        timer.start(eraseUser ? 60000 : 15000);
         send(command);
     }
 
@@ -216,6 +229,15 @@ private:
         }
         if (phase==Checking) {
             shared=response.value("shared").toBool();
+            const auto removable = response.value("account_removable");
+            const auto reason = response.value("account_reason").toString();
+            const bool eligible = !shared && removable.toBool() && reason.isEmpty();
+            removeUser->setChecked(false);
+            removeUser->setVisible(removable.isBool());
+            accountDetail->setVisible(removable.isBool());
+            removeUser->setEnabled(eligible);
+            accountDetail->setText(eligible ? QStringLiteral("Delete the unused Linux service account and its private group.")
+                : reason.isEmpty() ? QStringLiteral("The shared account must stay installed.") : reason);
             removeButton->setVisible(!shared);
             removeDetail->setVisible(!shared);
             keepButton->setText(shared ? "Uninstall FT8/FT4" : "Keep Fn Row");
@@ -269,7 +291,7 @@ private:
                 [this](QLocalSocket::LocalSocketError error) {
             if (error!=QLocalSocket::PeerClosedError) fail();
         });
-        timer.start(8000);
+        timer.start(45000);
         socket->connectToServer(qEnvironmentVariable("K4_FT8_STOCK_SOCKET","/run/k4-ft8-test/stock.sock"));
     }
 
@@ -279,7 +301,8 @@ private:
     QWidget *choices;
     bool removeRow = false, shared = false;
     QPushButton *removeButton, *keepButton;
-    QLabel *removeDetail, *keepDetail;
+    QCheckBox *removeUser;
+    QLabel *removeDetail, *keepDetail, *accountDetail;
     QLocalSocket *socket = nullptr;
     QTimer timer;
     QString token;

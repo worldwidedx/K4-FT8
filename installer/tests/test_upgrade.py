@@ -80,6 +80,11 @@ class Installation(unittest.TestCase):
 
 
 class RescueUninstall(Installation):
+    def setUp(self):
+        super().setUp()
+        self.account_reason = self.enterContext(patch.object(uninstall, "account_removal_reason", autospec=True, return_value=""))
+        self.remove_user = self.enterContext(patch.object(uninstall, "remove_account", autospec=True, return_value=""))
+
     def test_rescue_shared_uninstall_can_cancel_or_expire(self):
         for answer in ("", "UNINSTALL", EOFError()):
             with self.subTest(answer=answer), patch("builtins.input", side_effect=[answer]), \
@@ -128,14 +133,68 @@ class RescueUninstall(Installation):
         self.assertFalse(layout.REG.exists())
         self.assertFalse(layout.APP.exists())
         self.assertTrue(layout.host())
+        self.account_reason.assert_not_called()
+        self.remove_user.assert_not_called()
 
-    def test_rescue_removes_unused_row_when_ft8_is_alone(self):
+    def test_rescue_removes_unused_row_and_keeps_account_by_default(self):
         (layout.REG.parent / "20-other.app").unlink()
-        with patch("builtins.input", side_effect=AssertionError("Unexpected shared-app prompt")):
+        with patch("builtins.input", return_value="") as prompt:
             offline.remove(layout, uninstall)
+        self.assertIn("[y/N]", prompt.call_args.args[0])
         self.assertFalse(layout.APP.exists())
         self.assertFalse(layout.ROW.exists())
         self.assertFalse(layout.ROW_DROP.exists())
+        self.remove_user.assert_not_called()
+
+    def test_rescue_account_removal_requires_opt_in_and_runs_after_app_erasure(self):
+        (layout.REG.parent / "20-other.app").unlink()
+
+        def remove(registration, uid, gid, *, offline):
+            self.assertFalse(layout.APP.exists())
+            self.assertFalse(layout.DATA.exists())
+            return ""
+
+        self.remove_user.side_effect = remove
+        with patch("builtins.input", return_value="Yes"):
+            offline.remove(layout, uninstall)
+        self.account_reason.assert_called_with(layout.REG, 0, 0, offline=True, full=True)
+        self.remove_user.assert_called_once_with(layout.REG, 0, 0, offline=True)
+
+    def test_rescue_interrupted_account_prompt_cancels_before_erasure(self):
+        (layout.REG.parent / "20-other.app").unlink()
+        for answer in (EOFError(), "maybe"):
+            with self.subTest(answer=answer), patch("builtins.input", side_effect=[answer]), \
+                    self.assertRaisesRegex(RuntimeError, "cancelled"):
+                offline.remove(layout, uninstall)
+            self.assert_intact()
+            self.remove_user.assert_not_called()
+
+    def test_rescue_blocked_account_does_not_offer_removal(self):
+        (layout.REG.parent / "20-other.app").unlink()
+        self.account_reason.return_value = "The keyboard mapper uses k4user."
+        with patch("builtins.input", side_effect=AssertionError("Unexpected account prompt")), \
+                redirect_stdout(io.StringIO()) as output:
+            offline.remove(layout, uninstall)
+        self.assertIn("keyboard mapper", output.getvalue())
+        self.assertFalse(layout.APP.exists())
+        self.remove_user.assert_not_called()
+
+    def test_rescue_new_account_dependency_invalidates_opt_in(self):
+        (layout.REG.parent / "20-other.app").unlink()
+        self.account_reason.side_effect = ["", "A new service uses k4user."]
+        with patch("builtins.input", return_value="y"), self.assertRaisesRegex(RuntimeError, "new service"):
+            offline.remove(layout, uninstall)
+        self.assert_intact()
+        self.remove_user.assert_not_called()
+
+    def test_rescue_reports_account_retained_after_last_recheck(self):
+        (layout.REG.parent / "20-other.app").unlink()
+        self.remove_user.return_value = "A new service uses k4user."
+        with patch("builtins.input", return_value="y"), redirect_stdout(io.StringIO()) as output:
+            offline.remove(layout, uninstall)
+        self.assertFalse(layout.APP.exists())
+        self.assertIn("A new service uses k4user.", output.getvalue())
+        self.assertNotIn("group were removed", output.getvalue())
 
 
 class Upgrade(Installation):
